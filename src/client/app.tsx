@@ -112,6 +112,9 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     return () => { document.documentElement.style.removeProperty("--tolly-bar"); };
   }, [showTolly]);
 
+  // Phones: the calendar runs to the bottom edge, behind the assistant's box and the tab bar. It keeps its own room at the end.
+  const edgeToEdge = view === "calendar" && !appState.loading;
+
   // Pages opened from the Profile screen show a link back to it on phones.
   const back = isPhone ? backFor(view, Boolean(id)) : null;
 
@@ -162,10 +165,10 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <AppContext.Provider value={appState}>
-      <div className="fixed inset-0 flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible">
+      <div className={`fixed inset-0 flex flex-col overflow-hidden ${edgeToEdge ? "md:pb-[env(safe-area-inset-bottom)]" : "pb-[env(safe-area-inset-bottom)]"} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible`}>
         <Sidebar currentView={view} onLogout={onLogout} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
-        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} pb-[calc(5.25rem+var(--tolly-bar,0rem))] pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
+        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge ? "" : "pb-[calc(5.25rem+var(--tolly-bar,0rem))]"} pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
           {appState.loading ? (
             <div className="flex h-full items-center justify-center text-muted-foreground">Loading...</div>
           ) : (
@@ -177,7 +180,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
         </main>
         {showTolly && (
           <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-20 px-3 md:static md:mx-auto md:w-full md:max-w-3xl md:px-4 md:pb-4 md:pt-2 print:hidden">
-            <TollyBar onSent={(thread) => navigate(`/assistant/${thread}`)} />
+            <TollyBar screen={view} onSent={(thread) => navigate(`/assistant/${thread}`)} />
           </div>
         )}
         </div>

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { cn } from "@/lib/utils";
+import { tollyHint } from "@/lib/phone-nav";
+import type { View } from "../types";
 
 /** The box where the barber writes to the assistant. `onSend` must throw when the message is not sent, so the words stay. */
-export function TollyInput({ id, name, onSend, className }: { id: string; name: string; onSend: (text: string) => Promise<void>; className?: string }) {
+export function TollyInput({ id, name, hint, onSend, className }: { id: string; name: string; hint?: string; onSend: (text: string) => Promise<void>; className?: string }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   // A held Enter key must not send the same words twice.
@@ -33,7 +35,7 @@ export function TollyInput({ id, name, onSend, className }: { id: string; name: 
     >
       <label htmlFor={id} className="sr-only">Message to {name}</label>
       <textarea
-        id={id} rows={1} maxLength={2000} value={draft} placeholder={`Message ${name}`}
+        id={id} rows={1} maxLength={2000} value={draft} placeholder={hint ?? `Message ${name}`}
         onInput={(e) => setDraft(e.currentTarget.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
         className="max-h-40 min-h-11 flex-1 touch-pan-y resize-none overscroll-contain bg-transparent px-3 py-2.5 text-base placeholder:text-muted-foreground focus:outline-none"
@@ -53,8 +55,9 @@ export function TollyInput({ id, name, onSend, className }: { id: string; name: 
 /**
  * The assistant's input on the other screens. Sending a message starts a new
  * chat with the assistant and opens it, where the answer shows.
+ * The grey hint in the box changes with the screen.
  */
-export function TollyBar({ onSent }: { onSent: (threadId: number) => void }) {
+export function TollyBar({ screen, onSent }: { screen: View; onSent: (threadId: number) => void }) {
   const [name, setName] = useState("Tolly");
   const [error, setError] = useState<string | null>(null);
 
@@ -81,7 +84,7 @@ export function TollyBar({ onSent }: { onSent: (threadId: number) => void }) {
   return (
     <div className="print:hidden">
       {error && <p role="alert" className="mx-1 mb-1.5 rounded-xl border border-hairline bg-card px-3 py-2 text-sm text-destructive shadow-soft">{error}</p>}
-      <TollyInput id="tolly-bar-message" name={name} onSend={send} />
+      <TollyInput id="tolly-bar-message" name={name} hint={tollyHint(screen, name)} onSend={send} />
     </div>
   );
 }

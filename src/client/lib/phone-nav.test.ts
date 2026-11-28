@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, PHONE_TABS, PROFILE_GROUPS, screenFor, shouldResetScroll, startsNewMoment, tabFor } from "./phone-nav.ts";
+import { backFor, boldParts, PHONE_TABS, PROFILE_GROUPS, screenFor, shouldResetScroll, startsNewMoment, tabFor, tollyHint } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -102,4 +102,27 @@ test("bold marks in chat text become bold parts, and the stars go away", () => {
   assert.deepEqual(boldParts("2 ** 3 is 8"), ["2 ** 3 is 8"]);
   assert.deepEqual(boldParts("**All**"), ["", "All", ""]);
   assert.deepEqual(boldParts("**one\ntwo**"), ["**one\ntwo**"]);
+});
+
+test("the assistant's box hints at what it can do on each screen", () => {
+  assert.equal(tollyHint("calendar", "Tolly"), "Create a new appointment");
+  assert.equal(tollyHint("automations", "Tolly"), "What can Tolly automate for you?");
+  assert.equal(tollyHint("dashboard", "Tolly"), "Tell Tolly what to do next");
+  assert.equal(tollyHint("profile", "Tolly"), "Tell Tolly what to do next");
+  assert.equal(tollyHint("assistant", "Tolly"), "Message Tolly");
+});
+
+test("the hint uses the assistant's name from Settings", () => {
+  assert.equal(tollyHint("automations", "Max"), "What can Max automate for you?");
+  assert.equal(tollyHint("inbox", "Max"), "Ask Max to text a client");
+  assert.equal(tollyHint("reports", " "), "Ask Tolly for a report");
+});
+
+test("every hint is one short line", () => {
+  const screens = ["dashboard", "inbox", "assistant", "automations", "calendar", "appointments", "clients", "staff", "services", "products", "reports", "settings", "profile"] as const;
+  for (const screen of screens) {
+    const hint = tollyHint(screen, "Tolly");
+    assert.ok(hint.length > 0 && hint.length <= 34, hint);
+    assert.ok(!hint.includes("\n"));
+  }
 });

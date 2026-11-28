@@ -57,6 +57,16 @@ interface Drag {
 /** What the drag would do if the pointer let go now. */
 interface Ghost { columnKey: string; start: number; end: number; itemKey: string | null }
 
+/**
+ * Phones: the grid runs behind the assistant's box and the tab bar, down to the edge of the screen.
+ * This much empty room at the end lets the last hour scroll up clear of them.
+ */
+const UNDER_BARS = "pb-[calc(env(safe-area-inset-bottom)+5.75rem+var(--tolly-bar,0rem))] md:pb-0";
+
+// Empty room after the last hour, so the "+" button never covers it. The hour
+// labels and the day columns share it, so they end at the same place.
+const END_ROOM = "h-16 flex-shrink-0 md:h-3";
+
 const LONG_PRESS_MS = 450;
 /** Bookings that are over cannot be dragged. */
 const FIXED_STATUSES = ["completed", "cancelled", "no_show"];
@@ -779,13 +789,13 @@ export function CalendarView() {
       )}
 
       {calendarView === "schedule" ? (
-      <div ref={scroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft" role="region" aria-label="Schedule" tabIndex={0}>
+      <div ref={scroller} className="isolate min-h-0 min-w-0 flex-1 overflow-y-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft" role="region" aria-label="Schedule" tabIndex={0}>
         {agenda.length === 0 ? (
           <p className="px-4 py-12 text-center text-muted-foreground">
             {isToday ? `No bookings in the next ${SCHEDULE_DAYS} days.` : `No bookings in these ${SCHEDULE_DAYS} days.`}
           </p>
         ) : (
-          <ul className="pb-28 md:pb-3">
+          <ul className="pb-[calc(env(safe-area-inset-bottom)+6.5rem+var(--tolly-bar,0rem))] md:pb-3">
             {agenda.flatMap((day, index) => {
               const d = parseDate(day.date);
               const before = index > 0 ? agenda[index - 1].date.slice(0, 7) : null;
@@ -851,21 +861,25 @@ export function CalendarView() {
         )}
       </div>
       ) : (
-      <div ref={scroller} className="flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft" role="region" aria-label="Schedule" tabIndex={0}>
+      <div ref={scroller} className="isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft" role="region" aria-label="Schedule" tabIndex={0}>
         {/* Hour labels. Each one sits on its line. */}
-        <div className="sticky left-0 z-40 h-max min-h-full w-14 flex-shrink-0 bg-card/95 backdrop-blur-sm md:bg-card md:backdrop-blur-none">
+        <div className={cn("sticky left-0 z-40 h-max min-h-full w-14 flex-shrink-0 bg-card/95 backdrop-blur-sm md:bg-card md:backdrop-blur-none", UNDER_BARS)}>
           {showHead && <div className={cn("sticky top-0 z-10 bg-background", manyDays ? "h-14" : "h-9", stripIsHead && "hidden md:block")} />}
           <div className="h-3" />
-          {HOURS.map((h) => (
-            <div key={h} className="pr-2 text-right text-xs leading-none text-muted-foreground" style={{ height: hourHeight }}>
-              <span className="relative -top-1.5">{formatHour(h)}</span>
-            </div>
-          ))}
+          {/* As tall as the day columns, so its background ends where theirs does. */}
+          <div style={{ height: totalHeight }}>
+            {HOURS.map((h) => (
+              <div key={h} className="pr-2 text-right text-xs leading-none text-muted-foreground" style={{ height: hourHeight }}>
+                <span className="relative -top-1.5">{formatHour(h)}</span>
+              </div>
+            ))}
+          </div>
+          <div className={END_ROOM} />
         </div>
 
         <div className="flex h-max min-h-full flex-1">
           {columns.map((column, index) => (
-            <div key={column.key} className={cn("flex flex-1 flex-col border-l border-border/70", manyDays ? "min-w-0 basis-0 md:min-w-[110px]" : "min-w-[9.5rem] md:min-w-[180px]")}>
+            <div key={column.key} className={cn("flex flex-1 flex-col border-l border-border/70", UNDER_BARS, manyDays ? "min-w-0 basis-0 md:min-w-[110px]" : "min-w-[9.5rem] md:min-w-[180px]")}>
               {manyDays && (
                 <button
                   type="button"
@@ -1003,7 +1017,7 @@ export function CalendarView() {
                   );
                 })}
               </div>
-              <div className="h-24 flex-shrink-0 md:h-3" />
+              <div className={END_ROOM} />
             </div>
           ))}
         </div>

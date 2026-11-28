@@ -400,6 +400,15 @@ html.app-locked body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* A phone waits after each tap to see if a second tap follows (double-tap to zoom), and two quick taps zoom the page.
+   The app has nothing to zoom, so turn that off. Taps answer at once. Scrolling and pinching still work. */
+html.app-locked,
+html.app-locked body,
+html.app-locked button,
+html.app-locked a,
+html.app-locked [role="button"] {
+  touch-action: manipulation;
+}
 @media print {
   html.app-locked,
   html.app-locked body {

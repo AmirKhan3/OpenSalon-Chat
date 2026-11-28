@@ -51,6 +51,24 @@ export function screenFor(view: View, home: boolean, isPhone: boolean): View {
   return isPhone && home && view === "dashboard" ? "assistant" : view;
 }
 
+/**
+ * The grey words in the assistant's box. They change with the screen, so they hint at what it can do there.
+ * `name` is the assistant's name from Settings.
+ */
+export function tollyHint(screen: View, name: string): string {
+  const who = name.trim() || "Tolly";
+  switch (screen) {
+    case "calendar": return "Create a new appointment";
+    case "appointments": return "Move or cancel a booking";
+    case "inbox": return `Ask ${who} to text a client`;
+    case "clients": return `Ask ${who} about a client`;
+    case "automations": return `What can ${who} automate for you?`;
+    case "reports": return `Ask ${who} for a report`;
+    case "assistant": return `Message ${who}`;
+    default: return `Tell ${who} what to do next`;
+  }
+}
+
 /** The tab to light up for a screen. Screens with no tab of their own belong to "Profile". */
 export function tabFor(screen: View): TabKey {
   switch (screen) {
