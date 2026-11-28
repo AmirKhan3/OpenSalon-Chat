@@ -6,8 +6,23 @@
   <title>Tolly</title>
   <meta name="description" content="Tolly: bookings, texts, payments and reports for your barbershop">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#fbf8f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#171411" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#fbf8f3">
+  <!-- Set light or dark before the first paint, so the page never flashes. Same rules as src/client/lib/theme.ts. -->
+  <script>
+    (function () {
+      var choice = null;
+      try { choice = localStorage.getItem("tolly.theme"); } catch (e) {}
+      var dark = choice === "dark";
+      if (choice !== "dark" && choice !== "light") {
+        try { dark = matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) {}
+      }
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      var bar = document.querySelector('meta[name="theme-color"]');
+      if (bar) bar.setAttribute("content", dark ? "#171411" : "#fbf8f3");
+      var scheme = document.querySelector('meta[name="color-scheme"]');
+      if (scheme) scheme.setAttribute("content", dark ? "dark" : "light");
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tolly">
 </head>

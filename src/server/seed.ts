@@ -60,7 +60,7 @@ const CHATS: ChatSeed[] = [
     lines: [
       [95, "client", "Can I bring my own clippers guard? I have a sensitive scalp."],
       [94, "agent", "Good question. I will check with your barber. - {name}"],
-      [94, "note", "A barber took over. The assistant stopped."],
+      [94, "note", "A barber answered. The assistant waits."],
       [80, "staff", "Yes, bring it. I can also use a guard made for sensitive skin."],
       [78, "client", "Perfect, see you soon"],
       [77, "note", "Sensitive scalp. Use the soft guard."],

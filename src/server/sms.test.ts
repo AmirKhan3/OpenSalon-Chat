@@ -305,16 +305,18 @@ test("CANCEL alone stops texts, and the barber is told to check", async () => {
   }
 });
 
-test("handing back a chat with a client who opted out does not wake the assistant", async () => {
+test("asking the assistant to text a client who opted out is refused", async () => {
   script(["Hi!"]);
   await texts(JAMIE, "Hello");
   const id = (await thread(JAMIE)).id;
-  await call("POST", `/api/chat/threads/${id}/takeover`);
+  await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." });
   await texts(JAMIE, "STOP");
   await texts(JAMIE, "Still there?");
   sent.length = 0;
   const seen = script(["I must not answer."]);
-  await call("POST", `/api/chat/threads/${id}/handback`);
+  const asked = await call("POST", `/api/chat/threads/${id}/ask`, { body: "Say hi" });
+  assert.equal(asked.status, 400);
+  assert.match(asked.body.error, /stopped texts/);
   await agent.agentIdle();
   assert.equal(seen.calls, 0);
   assert.equal(sent.length, 0);
@@ -375,7 +377,6 @@ test("a text that fails is shown in the inbox", async () => {
 
   // The provider takes it, and says later that it did not arrive.
   fail = "";
-  await call("POST", `/api/chat/threads/${id}/takeover`);
   const second = await call("POST", `/api/chat/threads/${id}/messages`, { body: "Come at 4." });
   assert.equal(second.body.messages.at(-1).delivery_status, "sent");
   assert.equal(second.body.thread.needs_attention, false);

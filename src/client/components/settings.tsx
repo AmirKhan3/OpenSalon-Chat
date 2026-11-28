@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+import { ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ComputerDesktopIcon, MoonIcon, SunIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { nextChoice } from "@/lib/reply";
+import { readTheme, saveTheme, THEME_CHOICES, type ThemeChoice } from "@/lib/theme";
 
 interface DayHours { closed: boolean; open: string; close: string }
 interface ShopSettings {
@@ -45,6 +48,48 @@ function timeZones(): string[] {
   } catch {
     return ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"];
   }
+}
+
+const THEME_ICONS = { system: ComputerDesktopIcon, light: SunIcon, dark: MoonIcon };
+
+/** Light or dark colors for this device. It saves right away, apart from the shop settings. */
+function Appearance() {
+  const [choice, setChoice] = useState<ThemeChoice>(readTheme);
+  const pick = (next: ThemeChoice) => { setChoice(next); saveTheme(next); };
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Appearance</CardTitle></CardHeader>
+      <CardContent className="space-y-2">
+        <div
+          role="radiogroup" aria-label="Colors" className="grid max-w-sm grid-cols-3 gap-1 rounded-2xl bg-muted p-1"
+          onKeyDown={(e) => {
+            const next = nextChoice(THEME_CHOICES.map((c) => c.value), choice, e.key);
+            if (!next) return;
+            e.preventDefault();
+            pick(next);
+            e.currentTarget.querySelector<HTMLButtonElement>(`[data-theme-choice="${next}"]`)?.focus();
+          }}
+        >
+          {THEME_CHOICES.map(({ value, label }) => {
+            const Icon = THEME_ICONS[value];
+            const on = choice === value;
+            return (
+              <button
+                key={value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-theme-choice={value} onClick={() => pick(value)}
+                className={cn(
+                  "flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  on ? "bg-card text-foreground shadow-soft" : "text-muted-foreground active:bg-press",
+                )}
+              >
+                <Icon className="h-5 w-5" aria-hidden="true" /> {label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">Auto follows your phone. This choice is saved on this device only.</p>
+      </CardContent>
+    </Card>
+  );
 }
 
 /** The "Log out" row at the bottom of the settings page on phones. Wide screens have it in the sidebar. */
@@ -320,6 +365,8 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
         <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save settings"}</Button>
         {message && <p role="status" className={`text-sm ${message.ok ? "text-muted-foreground" : "text-destructive"}`}>{message.text}</p>}
       </div>
+
+      <Appearance />
 
       {onLogout && <LogOutRow onLogout={onLogout} />}
     </form>

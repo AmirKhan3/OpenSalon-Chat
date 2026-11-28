@@ -4,10 +4,11 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { getSettings, type ShopSettings } from "./settings.js";
 import { addDays, shopNow, weekdayOf } from "./shoptime.js";
 import { money, publicPrepayPolicy } from "./prepay.js";
-import { addMessage, assistantThread, getThread, handToBarber, messagesForAgent, type Message, type Thread } from "./chatstore.js";
+import { addMessage, assistantThread, getThread, handToBarber, lastStaffMessage, messagesForAgent, setMode, type Message, type Thread } from "./chatstore.js";
 import { clientTools, DAYS, type ClientContext } from "./clienttools.js";
 import { MAX_TEXTS_PER_REQUEST, MAX_TEXTS_PER_RUN, staffTools } from "./stafftools.js";
 import { keepAlive } from "./background.js";
+import { collectWidgets } from "./widgets.js";
 
 /**
  * Tolly, the AI assistant.
@@ -142,6 +143,7 @@ function staffPrompt(settings: ShopSettings, automationRun = false): string {
       "Rules:",
       "- Use the tools for every fact. Never invent a booking, a price or a number.",
       "- Be brief. Plain text, short sentences.",
+      "- The owner sees the result of each tool you use as a card under your answer: a day's schedule, a client, a report, a list, what you changed. Do not repeat that data in your text. An empty result or an error has no card, so say that in words. No lists, no tables, no markdown. Say the main point in one or two short sentences.",
       "- If you cannot do something with your tools, say so plainly.",
       "- Do not sign your messages to the owner. Texts you send to clients are signed for you.",
       "- Ask the owner to confirm before an action that affects many clients (more than 3), and when the request is unclear. Say exactly what you will do and to whom.",
@@ -159,8 +161,43 @@ function staffPrompt(settings: ShopSettings, automationRun = false): string {
   ].filter(Boolean).join("\n\n");
 }
 
+const NOTHING_NEW = "[The client has not written anything new.]";
+
+/**
+ * After a barber's own reply, Tolly waits this long before it answers the client again.
+ * A chat that Tolly gave to a barber stays with the barber until they reply or ask Tolly.
+ */
+export const BARBER_QUIET_MS = 30 * 60 * 1000;
+
+/** Database times are UTC text, with or without the "T". */
+function utcMs(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  const text = String(value ?? "");
+  const iso = text.includes("T") ? text : text.replace(" ", "T");
+  return new Date(/[zZ]|[+-]\d\d(:?\d\d)?$/.test(iso) ? iso : `${iso}Z`).getTime();
+}
+
+/** True when the barber has the chat by their own reply, and has been quiet long enough. */
+function barberWentQuiet(thread: Thread, last: Message | undefined): boolean {
+  if (thread.mode !== "human" || thread.needs_attention === 1) return false;
+  if (!last) return true;
+  const at = utcMs(last.created_at);
+  return Number.isFinite(at) && Date.now() - at >= BARBER_QUIET_MS;
+}
+
+/** The barber's private request goes in the system prompt, never in the chat. A client cannot fake it there. */
+function askPrompt(ask: string): string {
+  return [
+    "The barber just asked you, in private, to write the next message to this client. The barber's request:",
+    `"""${ask}"""`,
+    "Your next message must tell the client what the barber wants them to know. This comes first: do not just answer the client's last words.",
+    "Write it now, in your own friendly words. The client cannot see the request: do not quote it and do not say that the barber asked you.",
+    "All rules above still apply, the privacy rule too. If the request breaks a rule, do only the part that does not.",
+  ].join("\n");
+}
+
 /** Turn the saved thread into model messages. The first one is always from the user. */
-function toModelMessages(history: Message[], userSender: "client" | "staff", agentName: string): ModelMessage[] {
+function toModelMessages(history: Message[], userSender: "client" | "staff", agentName: string, keepTail = false): ModelMessage[] {
   const out: { role: "user" | "assistant"; content: string }[] = [];
   for (const message of history) {
     const role = message.sender === userSender ? "user" : "assistant";
@@ -174,6 +211,11 @@ function toModelMessages(history: Message[], userSender: "client" | "staff", age
     if (last && last.role === role) last.content += `\n${text}`;
     else if (out.length > 0 || role === "user") out.push({ role, content: text });
   }
+  if (keepTail) {
+    // The barber asked for a reply: keep what was said last, and end on the client's side.
+    if (out.length === 0 || out[out.length - 1].role === "assistant") out.push({ role: "user", content: NOTHING_NEW });
+    return out;
+  }
   // The model answers the user: nothing may follow the user's last words.
   while (out.length > 0 && out[out.length - 1].role === "assistant") out.pop();
   return out;
@@ -181,7 +223,13 @@ function toModelMessages(history: Message[], userSender: "client" | "staff", age
 
 // ── Running ────────────────────────────────────────────────────────
 
-interface RunState { again: boolean; done: Promise<void>; /** The newest message the last run read. */ seen?: number }
+interface RunState {
+  again: boolean; done: Promise<void>;
+  /** The newest message the last run read. */
+  seen?: number;
+  /** What the barber asked Tolly to tell the client. Used by the next run, once. */
+  ask?: string;
+}
 const running = new Map<number, RunState>();
 
 export function isAgentRunning(threadId: number): boolean {
@@ -196,14 +244,17 @@ export async function agentIdle(): Promise<void> {
 /**
  * Let Tolly answer in a thread. Returns at once; the work goes on after.
  * Only one run per thread at a time: a message that arrives during a run starts one more run after it.
+ * `ask` is a barber's private request for the next message to the client.
  */
-export function kickAgent(threadId: number, baseUrl: string): void {
+export function kickAgent(threadId: number, baseUrl: string, ask?: string): void {
   const current = running.get(threadId);
   if (current) {
     current.again = true;
+    // Two requests before the next run: keep both.
+    if (ask) current.ask = current.ask ? `${current.ask}\n${ask}` : ask;
     return;
   }
-  const state: RunState = { again: false, done: Promise.resolve() };
+  const state: RunState = { again: false, done: Promise.resolve(), ask };
   running.set(threadId, state);
   state.done = (async () => {
     try {
@@ -225,15 +276,26 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
   const thread = await getThread(threadId);
   if (!thread) return;
   const staffChat = thread.kind === "assistant";
-  // A barber has the chat: stay quiet.
-  if (!staffChat && thread.mode !== "agent") return;
+  const ask = staffChat ? undefined : state.ask;
+  state.ask = undefined;
 
   const userSender = staffChat ? "staff" : "client";
   let history = await messagesForAgent(threadId);
+  // The barber's newest own message now. If a newer one shows up during the run, the barber is here.
+  const staffLast = staffChat ? undefined : await lastStaffMessage(threadId);
+  let resumed = false;
+  if (!staffChat && !ask && thread.mode !== "agent") {
+    // A barber has the chat: stay quiet, until the barber has been quiet for a while.
+    if (!barberWentQuiet(thread, staffLast)) return;
+    // The chat goes back to the assistant only when its answer is ready to send.
+    resumed = true;
+  }
   const last = history[history.length - 1];
   const seen = state.seen;
   state.seen = last?.id;
-  if (seen === undefined) {
+  if (ask) {
+    // The barber asked for a message: write it, whoever spoke last.
+  } else if (seen === undefined) {
     // Notices like "A barber will reply soon." do not count as an answer.
     const spoken = history.filter((m) => m.sender !== "system").pop();
     if (!spoken || spoken.sender !== userSender) return;
@@ -247,7 +309,7 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
 
   const settings = await getSettings();
   const model = resolveModel();
-  if (!model) return giveUp(thread, "The assistant is off: no AI key is set.");
+  if (!model) return giveUp(thread, "The assistant is off: no AI key is set.", !!ask);
 
   const ctx: ClientContext = {
     threadId,
@@ -259,25 +321,27 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
   };
 
   let text = "";
+  let cards: string | null = null;
   try {
     const result = await generateText({
       model,
-      system: staffChat ? staffPrompt(settings) : clientPrompt(settings, thread),
-      messages: toModelMessages(history, userSender, settings.agent_name),
+      system: staffChat ? staffPrompt(settings) : ask ? `${clientPrompt(settings, thread)}\n\n${askPrompt(ask)}` : clientPrompt(settings, thread),
+      messages: toModelMessages(history, userSender, settings.agent_name, !!ask),
       tools: staffChat ? staffTools() : clientTools(ctx),
       stopWhen: stepCountIs(staffChat ? STAFF_MAX_STEPS : MAX_STEPS),
       abortSignal: AbortSignal.timeout(staffChat ? STAFF_TIMEOUT_MS : 90_000),
     });
     text = result.text.trim();
+    if (staffChat) cards = cardsOf(result.steps);
   } catch (err) {
     console.error(`Assistant model call failed: ${err instanceof Error ? err.message : "unknown error"}`);
     await sendReceipts(threadId, ctx, settings);
     if (ctx.handed) return void (await addMessage(threadId, "system", "A barber will reply soon."));
-    return giveUp(thread, "The assistant had an error and could not answer.");
+    return giveUp(thread, "The assistant had an error and could not answer.", !!ask);
   }
 
   if (staffChat) {
-    await addMessage(threadId, "agent", text || "I could not finish that. Please try again.");
+    await addMessage(threadId, "agent", text || (cards ? "Here you go." : "I could not finish that. Please try again."), null, cards);
     return;
   }
 
@@ -291,11 +355,17 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
     }
     return;
   }
-  // A barber took over while Tolly was thinking: drop the reply. The client still hears what changed.
-  if (fresh.mode !== "agent") return sendReceipts(threadId, ctx, settings);
+  if (!ask) {
+    // The barber wrote or asked while Tolly was thinking: this reply is out of date. The client still hears what changed.
+    const staffNow = await lastStaffMessage(threadId);
+    if (state.ask || staffNow?.id !== staffLast?.id) return sendReceipts(threadId, ctx, settings);
+  }
+  if (resumed && fresh.mode === "human" && fresh.needs_attention !== 1) await setMode(threadId, "agent", false);
+  // A barber took over while Tolly was thinking: drop the reply.
+  else if (fresh.mode !== "agent") return sendReceipts(threadId, ctx, settings);
   if (!text) {
     await sendReceipts(threadId, ctx, settings);
-    return giveUp(thread, "The assistant gave no answer.");
+    return giveUp(thread, "The assistant gave no answer.", !!ask);
   }
   await addMessage(threadId, "agent", sign(text, settings));
 }
@@ -307,13 +377,14 @@ async function sendReceipts(threadId: number, ctx: ClientContext, settings: Shop
   ctx.receipts = [];
 }
 
-/** Tolly cannot answer. A client goes to a barber. The barber's own chat gets a plain notice. */
-async function giveUp(thread: Thread, reason: string): Promise<void> {
+/** Tolly cannot answer. A client goes to a barber. With `quiet`, the client is not told. The barber's own chat gets a plain notice. */
+async function giveUp(thread: Thread, reason: string, quiet = false): Promise<void> {
   if (thread.kind === "assistant") {
     await addMessage(thread.id, "system", `${reason} Add an AI key on the server (see .env.example), then try again.`);
     return;
   }
-  await handToBarber(thread.id, reason, true);
+  // When the barber asked for the message, the barber is already here: do not text the client about it.
+  await handToBarber(thread.id, reason, !quiet);
 }
 
 // ── Automation tasks ───────────────────────────────────────────────
@@ -324,6 +395,15 @@ const AUTOMATION_RULES = [
   "- You must not create, change or delete automations in this run.",
   "- End with a short report for the owner: what you did and what you found. Plain text, a few lines.",
 ].join("\n");
+
+/** The cards for a staff answer, as JSON to save. Null when there are none. Never throws. */
+function cardsOf(steps: readonly { toolResults?: readonly unknown[] }[]): string | null {
+  try {
+    const results = steps.flatMap((s) => (s.toolResults ?? []) as { toolName?: unknown; output?: unknown }[]);
+    const widgets = collectWidgets(results, money);
+    return widgets.length > 0 ? JSON.stringify(widgets) : null;
+  } catch { return null; }
+}
 
 /**
  * Run a task for an automation with the staff tools. Posts a short report in
@@ -345,7 +425,7 @@ export async function runStaffTask(name: string, instructions: string): Promise<
     });
     const cutShort = result.steps.length >= STAFF_MAX_STEPS + 20 && result.finishReason === "tool-calls";
     const text = result.text.trim() || (cutShort ? "The run stopped early: it took too many steps. Some of the work may not be done." : "Done. Nothing to report.");
-    await addMessage(thread.id, "agent", `Automation "${name}": ${text}`);
+    await addMessage(thread.id, "agent", `Automation "${name}": ${text}`, null, cardsOf(result.steps));
     return { ok: true, text };
   } catch (err) {
     console.error(`Automation task failed: ${err instanceof Error ? err.message : "unknown error"}`);

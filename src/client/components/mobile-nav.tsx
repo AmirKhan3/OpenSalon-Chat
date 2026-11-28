@@ -168,7 +168,7 @@ export function BookFab({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       aria-label="New booking"
       title="New booking"
-      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl glass-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden print:hidden"
+      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem+var(--tolly-bar,0rem))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl glass-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden print:hidden"
     >
       <PlusIcon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
     </button>

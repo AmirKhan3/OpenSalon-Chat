@@ -3,9 +3,12 @@ import { ArrowUpIcon, ChatBubbleLeftRightIcon, PlusIcon } from "@heroicons/react
 import { api } from "../api";
 import { cn } from "@/lib/utils";
 import { boldParts, startsNewMoment } from "@/lib/phone-nav";
+import type { Widget } from "../../server/widgets";
+import { ChatWidgets } from "./chat-widgets";
 import { chatTime, type ChatMessage } from "./inbox";
+import { TollyInput } from "./tolly-input";
 
-interface AssistantChat { agent_name: string; configured: boolean; thinking: boolean; messages: ChatMessage[] }
+interface AssistantChat { agent_name: string; configured: boolean; thinking: boolean; messages: (ChatMessage & { widgets?: Widget[] })[] }
 
 const IDEAS = [
   "Add a new service","What do I have tomorrow?", "Who is my first client today?", "What times are open on Friday for a haircut?"];
@@ -14,7 +17,6 @@ const IDEAS = [
 export function AssistantPage({ onBook }: { onBook?: () => void }) {
   const [chat, setChat] = useState<AssistantChat | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const list = useRef<HTMLDivElement>(null);
 
@@ -49,9 +51,9 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
     setError(null);
     try {
       setChat(await api<AssistantChat>("POST", "/api/assistant/messages", { body }));
-      setDraft("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send. Try again.");
+      throw err;
     } finally {
       setSending(false);
     }
@@ -111,7 +113,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
             <ul className="mt-5 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
               {IDEAS.map((idea) => (
                 <li key={idea}>
-                  <button type="button" disabled={sending} onClick={() => send(idea)} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-primary active:bg-muted disabled:opacity-50">
+                  <button type="button" disabled={sending} onClick={() => { send(idea).catch(() => {}); }} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-primary active:bg-muted disabled:opacity-50">
                     {idea}
                     <ArrowUpIcon className="h-4 w-4 flex-shrink-0 opacity-60" aria-hidden="true" />
                   </button>
@@ -138,6 +140,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
                   mine ? "rounded-br-md bg-bubble" : "rounded-bl-md bg-muted",
                 )}>{boldParts(m.body).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part))}</p>
               </div>
+              {!mine && <ChatWidgets widgets={m.widgets} />}
             </div>
           );
         })}
@@ -150,26 +153,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
       </div>
 
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-      <form
-        onSubmit={(e) => { e.preventDefault(); send(draft); }}
-        className="mx-3 flex touch-none items-end gap-1 rounded-[1.75rem] glass p-1.5 focus-within:ring-2 focus-within:ring-ring md:mb-4"
-      >
-        <label htmlFor="assistant-message" className="sr-only">Message to the assistant</label>
-        <textarea
-          id="assistant-message" rows={1} maxLength={2000} value={draft} placeholder={`Message ${name}`}
-          onInput={(e) => setDraft(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(draft); } }}
-          className="max-h-40 min-h-11 flex-1 touch-pan-y resize-none overscroll-contain bg-transparent px-3 py-2.5 text-base placeholder:text-muted-foreground focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={sending || !draft.trim()}
-          aria-label="Send"
-          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-tint disabled:pointer-events-none disabled:bg-none disabled:bg-press disabled:[--glass-bg-solid:var(--press)] disabled:text-muted-foreground disabled:shadow-none disabled:inset-shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          <ArrowUpIcon className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </form>
+      <TollyInput id="assistant-message" name={name} onSend={send} className="mx-3 md:mb-4" />
     </div>
   );
 }

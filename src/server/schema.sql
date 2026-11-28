@@ -192,6 +192,8 @@ CREATE INDEX IF NOT EXISTS idx_chat_threads_phone ON chat_threads(phone);
 -- provider_ref: the provider's id of a text. It stops a webhook that arrives twice from being saved twice.
 ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS opted_out INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS provider_ref TEXT;
+-- Cards shown under an assistant answer in the staff chat (JSON). Never sent to clients.
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS widgets TEXT;
 CREATE INDEX IF NOT EXISTS idx_chat_messages_ref ON chat_messages(provider_ref);
 
 -- Automations: routines the owner (or the assistant) sets up once. The server runs them.

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { ChatBubbleLeftIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, DevicePhoneMobileIcon, DocumentTextIcon, FunnelIcon, MagnifyingGlassIcon, UserIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ChatBubbleLeftIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, DevicePhoneMobileIcon, DocumentTextIcon, FunnelIcon, MagnifyingGlassIcon, PencilSquareIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { filterThreads } from "@/lib/confirm";
+import { nextChoice, REPLY_WAYS, replyWords, type ReplyWay } from "@/lib/reply";
 
 export interface ChatThread {
   id: number; channel: "web" | "sms"; display_name: string; phone: string | null; client_id: number | null;
@@ -12,7 +13,7 @@ export interface ChatThread {
 }
 export interface ChatMessage { id: number; sender: "client" | "agent" | "staff" | "system" | "note"; body: string; delivery_status: string; created_at: string }
 interface ThreadList { threads: ChatThread[]; unread: number; needs_attention: number }
-interface ThreadDetail { thread: ChatThread; typing: boolean; messages: ChatMessage[] }
+interface ThreadDetail { thread: ChatThread; agent_name: string; typing: boolean; messages: ChatMessage[] }
 
 const LIST_POLL_MS = 5000;
 const THREAD_POLL_MS = 3000;
@@ -149,7 +150,8 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [asNote, setAsNote] = useState(false);
+  const [way, setWay] = useState<ReplyWay>("reply");
+  const ways = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
@@ -195,7 +197,8 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     e?.preventDefault();
     const body = draft.trim();
     if (!body || busy) return;
-    if (await act("messages", { body, note: asNote })) setDraft("");
+    const sent = way === "ask" ? await act("ask", { body }) : await act("messages", { body, note: way === "note" });
+    if (sent) setDraft("");
   };
 
   if (!detail) {
@@ -208,6 +211,9 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
   }
   const { thread } = detail;
   const human = thread.mode === "human";
+  const name = detail.agent_name || "Assistant";
+  const words = replyWords(way, name);
+  const WAY_ICONS = { reply: PencilSquareIcon, ask: ChatBubbleLeftRightIcon, note: DocumentTextIcon };
 
   return (
     <>
@@ -221,11 +227,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
             {thread.channel === "sms" ? "Text messages" : "Web chat"}{thread.phone ? ` · ${thread.phone}` : ""}
           </p>
         </div>
-        {human ? (
-          <Button variant="outline" disabled={busy} onClick={() => act("handback")}><ChatBubbleLeftRightIcon className="h-4 w-4" /> Hand back to AI</Button>
-        ) : (
-          <Button disabled={busy} onClick={() => act("takeover")}><UserIcon className="h-4 w-4" /> Take over</Button>
-        )}
+        <p className="text-xs text-muted-foreground" role="status">{human ? "You are answering" : `${name} is answering`}</p>
       </header>
 
       {thread.needs_attention && (
@@ -234,26 +236,48 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-4" aria-live="polite">
         {detail.messages.map((m) => <StaffBubble key={m.id} message={m} />)}
-        {detail.typing && <p className="px-1 text-xs text-muted-foreground">The assistant is writing...</p>}
+        {detail.typing && <p className="px-1 text-xs text-muted-foreground">{name} is writing...</p>}
         <div ref={end} />
       </div>
 
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-      <form onSubmit={send} className={cn("space-y-2 border-t px-3 py-3 sm:px-4", asNote && "bg-warning-soft")}>
-        <label htmlFor="inbox-reply" className="sr-only">{asNote ? "Staff note" : "Reply"}</label>
+      <form onSubmit={send} className={cn("space-y-2 border-t px-3 py-3 sm:px-4", way === "note" && "bg-warning-soft")}>
+        <div
+          ref={ways} role="radiogroup" aria-label="How to answer" className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1"
+          onKeyDown={(e) => {
+            const next = nextChoice(REPLY_WAYS, way, e.key);
+            if (!next) return;
+            e.preventDefault();
+            setWay(next);
+            ways.current?.querySelector<HTMLButtonElement>(`[data-way="${next}"]`)?.focus();
+          }}
+        >
+          {REPLY_WAYS.map((value) => {
+            const Icon = WAY_ICONS[value];
+            const on = way === value;
+            return (
+              <button
+                key={value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-way={value} onClick={() => setWay(value)}
+                className={cn(
+                  "flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  on ? "bg-card text-foreground shadow-soft" : "text-muted-foreground active:bg-press",
+                )}
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" /> <span className="truncate">{replyWords(value, name).tab}</span>
+              </button>
+            );
+          })}
+        </div>
+        <label htmlFor="inbox-reply" className="sr-only">{words.label}</label>
         <textarea
-          id="inbox-reply" rows={2} maxLength={2000} value={draft}
-          placeholder={asNote ? "Staff note. The client never sees it." : human ? "Write a reply" : "Write a reply. The assistant stops when you send it."}
+          id="inbox-reply" rows={2} maxLength={2000} value={draft} placeholder={words.placeholder} aria-describedby="inbox-reply-help"
           onInput={(e) => setDraft(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
           className="w-full resize-none rounded-xl border border-input bg-card px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="flex min-h-10 items-center gap-2 text-sm">
-            <input type="checkbox" className="h-5 w-5 accent-primary md:h-4 md:w-4" checked={asNote} onChange={(e) => setAsNote(e.currentTarget.checked)} />
-            Staff note (hidden from the client)
-          </label>
-          <Button type="submit" disabled={busy || !draft.trim()}>{asNote ? "Save note" : "Send"}</Button>
+        <div className="flex items-center justify-between gap-3">
+          <p id="inbox-reply-help" className="min-w-0 text-xs text-muted-foreground">{words.help}</p>
+          <Button type="submit" className="min-h-11 shrink-0" disabled={busy || !draft.trim()}>{words.send}</Button>
         </div>
       </form>
     </>
@@ -268,7 +292,7 @@ function StaffBubble({ message }: { message: ChatMessage }) {
     return (
       <div className="mx-auto flex max-w-[90%] items-start gap-2 rounded-2xl border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-foreground">
         <DocumentTextIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <p className="min-w-0 whitespace-pre-wrap break-words"><span className="font-medium">Staff note. </span>{message.body}</p>
+        <p className="min-w-0 whitespace-pre-wrap break-words"><span className="font-medium">Only staff see this. </span>{message.body}</p>
       </div>
     );
   }

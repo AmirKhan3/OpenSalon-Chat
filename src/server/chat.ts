@@ -5,8 +5,9 @@ import { publicBaseUrl } from "./public.js";
 import { agentConfigured, isAgentRunning, kickAgent } from "./agent.js";
 import { clientIp } from "./auth.js";
 import { chatLimit } from "./ratelimit.js";
+import { parseWidgets } from "./widgets.js";
 import {
-  addMessage, allMessages, assistantThread, createWebThread, getThread, markRead, MAX_MESSAGE, messagesForAgent,
+  addMessage, allMessages, assistantThread, createWebThread, getThread, markRead, MAX_MESSAGE,
   messagesForClient, setMode, threadByToken, type Message, type Thread,
 } from "./chatstore.js";
 
@@ -85,7 +86,7 @@ const ThreadSchema = z.object({
   preview: z.string(),
 }).openapi("ChatThread");
 
-const ThreadDetailSchema = z.object({ thread: ThreadSchema, typing: z.boolean(), messages: z.array(MessageSchema) }).openapi("ChatThreadDetail");
+const ThreadDetailSchema = z.object({ thread: ThreadSchema, agent_name: z.string(), typing: z.boolean(), messages: z.array(MessageSchema) }).openapi("ChatThreadDetail");
 
 type ThreadRow = Thread & { preview: string | null };
 
@@ -105,7 +106,8 @@ async function clientThreadRow(id: number): Promise<ThreadRow | null> {
 async function detail(id: number) {
   const row = await clientThreadRow(id);
   if (!row) return null;
-  return { thread: threadView(row), typing: isAgentRunning(id), messages: (await allMessages(id)).map(view) };
+  const { agent_name } = await getSettings();
+  return { thread: threadView(row), agent_name, typing: isAgentRunning(id), messages: (await allMessages(id)).map(view) };
 }
 
 const listRoute = createRoute({
@@ -127,25 +129,25 @@ const readRoute = createRoute({
 
 const replyRoute = createRoute({
   method: "post", path: "/api/chat/threads/{id}/messages", tags: ["Chat"],
-  summary: "Reply to the client, or save a staff-only note. A reply stops the assistant in this chat.",
+  summary: "Reply to the client, or save a staff-only note. After a reply, the assistant waits while the barber talks.",
   request: { params: IdParam, body: json(z.object({ body: Body, note: z.boolean().optional() })) },
   responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 400: errors[400], 404: errors[404] },
 });
 
-const takeoverRoute = createRoute({
-  method: "post", path: "/api/chat/threads/{id}/takeover", tags: ["Chat"], summary: "Take over: the assistant stops answering.",
-  request: { params: IdParam },
-  responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 404: errors[404] },
+const askRoute = createRoute({
+  method: "post", path: "/api/chat/threads/{id}/ask", tags: ["Chat"],
+  summary: "Ask the assistant to write to the client. The client never sees the request, only the assistant's message.",
+  request: { params: IdParam, body: json(z.object({ body: Body })) },
+  responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 400: errors[400], 404: errors[404] },
 });
 
-const handbackRoute = createRoute({
-  method: "post", path: "/api/chat/threads/{id}/handback", tags: ["Chat"], summary: "Hand the chat back to the assistant.",
-  request: { params: IdParam },
-  responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 404: errors[404] },
-});
+/** Only the staff assistant chat carries cards. Client and inbox views never do. */
+const AssistantMessageSchema = MessageSchema.extend({
+  widgets: z.array(z.object({ kind: z.string() }).passthrough()).openapi({ description: "Cards to draw under this answer." }),
+}).openapi("AssistantMessage");
 
 const AssistantSchema = z.object({
-  agent_name: z.string(), configured: z.boolean(), thinking: z.boolean(), messages: z.array(MessageSchema),
+  agent_name: z.string(), configured: z.boolean(), thinking: z.boolean(), messages: z.array(AssistantMessageSchema),
 }).openapi("AssistantChat");
 
 const assistantRoute = createRoute({
@@ -164,7 +166,7 @@ async function assistantView() {
   const settings = await getSettings();
   return {
     agent_name: settings.agent_name, configured: agentConfigured(), thinking: isAgentRunning(thread.id),
-    messages: (await allMessages(thread.id)).map(view),
+    messages: (await allMessages(thread.id)).map((m) => ({ ...view(m), widgets: m.sender === "agent" ? parseWidgets(m.widgets) : [] })),
   };
 }
 
@@ -221,7 +223,7 @@ export function registerChatRoutes(app: OpenAPIHono): void {
     if (note) {
       await addMessage(id, "note", body);
     } else {
-      // The barber is writing: the assistant stops by itself.
+      // The barber is writing: the assistant waits. It answers again by itself after the barber has been quiet for a while.
       await setMode(id, "human", false);
       await addMessage(id, "staff", body);
     }
@@ -229,26 +231,20 @@ export function registerChatRoutes(app: OpenAPIHono): void {
     return c.json((await detail(id))!, 200);
   });
 
-  app.openapi(takeoverRoute, async (c) => {
+  app.openapi(askRoute, async (c) => {
     const { id } = c.req.valid("param");
+    const { body } = c.req.valid("json");
     const row = await clientThreadRow(id);
     if (!row) return c.json({ error: "Chat not found." }, 404);
-    if (row.mode !== "human") await addMessage(id, "note", "A barber took over. The assistant stopped.");
-    await setMode(id, "human", false);
-    await markRead(id);
-    return c.json((await detail(id))!, 200);
-  });
-
-  app.openapi(handbackRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const row = await clientThreadRow(id);
-    if (!row) return c.json({ error: "Chat not found." }, 404);
-    if (row.mode !== "agent") await addMessage(id, "note", "Handed back to the assistant.");
+    const { agent_name } = await getSettings();
+    if (row.opted_out === 1) return c.json({ error: `This client stopped texts. ${agent_name} cannot text them.` }, 400);
+    if (!agentConfigured()) return c.json({ error: `${agent_name} is off right now. Write the reply yourself.` }, 400);
+    // A staff-only note keeps the request. The client gets only what the assistant writes.
+    await addMessage(id, "note", `You asked ${agent_name}: ${body}`);
+    // The assistant has the chat again, and answers the client from here on.
     await setMode(id, "agent", false);
-    // If the client is waiting for an answer, the assistant picks it up now.
-    // Notices like "A barber will reply soon." do not count as an answer.
-    const last = (await messagesForAgent(id)).filter((m) => m.sender !== "system").pop();
-    if (last?.sender === "client" && row.opted_out !== 1) kickAgent(id, publicBaseUrl(c.req.url));
+    await markRead(id);
+    kickAgent(id, publicBaseUrl(c.req.url), body);
     return c.json((await detail(id))!, 200);
   });
 

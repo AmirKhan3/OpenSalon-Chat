@@ -242,7 +242,7 @@ Good to know:
 
 **Booking page.** Clients book at `/book`. They pick services, a barber, and a time. Each booking gets a private link (`/book/manage/...`) where the client can see it, cancel it, or add it to Google Calendar or iPhone Calendar.
 
-**Inbox.** All texts and web chats. "Take over" stops the assistant in that chat. "Hand back to AI" starts it again. Staff notes are for staff only.
+**Inbox.** All texts and web chats. Tolly answers clients first. In a chat, the barber can reply in their own words, or ask Tolly to write the reply. The client never sees the request, only Tolly's text. After a barber's own reply, Tolly waits 30 minutes and then answers that client again. A chat that Tolly gave to a barber stays with the barber until they reply or ask Tolly. Staff notes are for staff only.
 
 **Assistant.** The barber's private chat with Tolly, at `/assistant`. Clients never see it.
 

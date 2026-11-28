@@ -25,6 +25,8 @@ export interface Thread {
 
 export interface Message {
   id: number; thread_id: number; sender: Sender; body: string; delivery_status: string; provider_ref: string | null; created_at: string;
+  /** Cards for the staff assistant chat, as JSON. Never shown to clients. */
+  widgets: string | null;
 }
 
 /** The longest message we save. */
@@ -63,10 +65,10 @@ export async function assistantThread(): Promise<Thread> {
  * the result is saved on it: "sent" or "failed: <reason>". Notes are never sent.
  * `providerRef` is the provider's id of a text we received.
  */
-export async function addMessage(threadId: number, sender: Sender, body: string, providerRef: string | null = null): Promise<Message> {
+export async function addMessage(threadId: number, sender: Sender, body: string, providerRef: string | null = null, widgets: string | null = null): Promise<Message> {
   const text = body.slice(0, MAX_MESSAGE);
   const rows = await query<Message>(
-    "INSERT INTO chat_messages (thread_id, sender, body, provider_ref) VALUES (?, ?, ?, ?) RETURNING *", [threadId, sender, text, providerRef],
+    "INSERT INTO chat_messages (thread_id, sender, body, provider_ref, widgets) VALUES (?, ?, ?, ?, ?) RETURNING *", [threadId, sender, text, providerRef, widgets],
   );
   await run(
     `UPDATE chat_threads SET last_message_at = utc_now(), updated_at = utc_now()${sender === "client" ? ", staff_unread = staff_unread + 1" : ""} WHERE id = ?`,
@@ -123,6 +125,14 @@ export async function messagesForAgent(threadId: number, limit = 30): Promise<Me
     "SELECT * FROM chat_messages WHERE thread_id = ? AND sender != 'note' ORDER BY id DESC LIMIT ?", [threadId, limit],
   );
   return rows.reverse();
+}
+
+/** The barber's newest own message in a thread, if any. */
+export async function lastStaffMessage(threadId: number): Promise<Message | undefined> {
+  const rows = await query<Message>(
+    "SELECT * FROM chat_messages WHERE thread_id = ? AND sender = 'staff' ORDER BY id DESC LIMIT 1", [threadId],
+  );
+  return rows[0];
 }
 
 export async function setMode(threadId: number, mode: Mode, needsAttention: boolean): Promise<void> {

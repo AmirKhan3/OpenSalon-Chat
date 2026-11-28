@@ -24,6 +24,7 @@ import { ReportsPage } from "./components/reports";
 import { ErrorBanner } from "./components/error-banner";
 import { BackLink, BookFab, MobileNav, ProfileMenu } from "./components/mobile-nav";
 import { CreateAppointment } from "./components/create-appointment";
+import { TollyBar } from "./components/tolly-input";
 
 interface AuthStatus { logged_in: boolean; login_required: boolean }
 
@@ -103,6 +104,14 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
   const [booking, setBooking] = useState(false);
   const canBook = !id && view === "dashboard";
 
+  // The assistant's input shows on every screen but its own chat, an open client chat (that has its own box), and the booking form.
+  const showTolly = !isAgent && !appState.loading && !booking && view !== "assistant" && !(view === "inbox" && id);
+  // Phones: the input floats above the tab bar. Tell the page and the round buttons how much room it takes.
+  useEffect(() => {
+    document.documentElement.style.setProperty("--tolly-bar", showTolly ? "4rem" : "0rem");
+    return () => { document.documentElement.style.removeProperty("--tolly-bar"); };
+  }, [showTolly]);
+
   // Pages opened from the Profile screen show a link back to it on phones.
   const back = isPhone ? backFor(view, Boolean(id)) : null;
 
@@ -155,7 +164,8 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     <AppContext.Provider value={appState}>
       <div className="flex h-dvh flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:block print:h-auto print:overflow-visible">
         <Sidebar currentView={view} onLogout={onLogout} />
-        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} pb-[5.25rem] pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
+        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} pb-[calc(5.25rem+var(--tolly-bar,0rem))] pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
           {appState.loading ? (
             <div className="flex h-full items-center justify-center text-muted-foreground">Loading...</div>
           ) : (
@@ -165,6 +175,12 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
             </>
           )}
         </main>
+        {showTolly && (
+          <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-20 px-3 md:static md:mx-auto md:w-full md:max-w-3xl md:px-4 md:pb-4 md:pt-2 print:hidden">
+            <TollyBar onSent={() => navigate("/assistant")} />
+          </div>
+        )}
+        </div>
       </div>
       <MobileNav screen={view} />
       {canBook && !appState.loading && !booking && <BookFab onClick={() => setBooking(true)} />}
