@@ -119,6 +119,26 @@ test("collectWidgets: after an action, the lookups before it are dropped", () =>
   assert.deepEqual(out.map((w) => w.kind), ["done", "day"]);
 });
 
+test("collectWidgets: a list read only to find an id gives no card when another tool ran", () => {
+  const barbers = { toolName: "list_services_and_barbers", output: { services: [{ name: "Haircut", minutes: 30, price: "$30.00" }], barbers: [{ name: "Marcus", color: "#336699" }] } };
+  // The action failed, so there is no "done" card. The barber list still must not show.
+  assert.deepEqual(collectWidgets([barbers, { toolName: "block_time", output: { error: "Nothing was blocked." } }]), []);
+  assert.deepEqual(collectWidgets([barbers, { toolName: "get_schedule", output: { date: "2026-11-27", bookings: [row()] } }]).map((w) => w.kind), ["day"]);
+  // Asked for on its own, it shows.
+  assert.deepEqual(collectWidgets([barbers]).map((w) => w.kind), ["services", "staff"]);
+});
+
+test("widgetsFor: a repeating block gives a done card, with a warning for bookings in the way", () => {
+  const [w] = widgetsFor("block_repeating_time", { ok: true, barber: "Marcus", days: "Every day", time: "12:00-13:00", reason: "Lunch", from: "2026-11-28", until: "", warning: "1 booking is already in this time and stays booked. Tell the owner." });
+  if (w.kind !== "done") return assert.fail("not a done card");
+  assert.equal(w.title, "Repeating block added");
+  assert.ok(w.lines.some((l) => l.label === "Days" && l.value === "Every day"));
+  assert.ok(!w.lines.some((l) => l.label === "Until"));
+  assert.match(w.warning, /1 booking/);
+  const [one] = widgetsFor("remove_repeating_block", { ok: true, barber: "Marcus", date: "2026-12-04", day: "Friday", time: "12:00-13:00", reason: "Lunch", kept: "The other days stay blocked." });
+  assert.equal(one.kind === "done" && one.title, "Repeating block removed");
+});
+
 test("collectWidgets: bad entries are skipped and the count and size are capped", () => {
   assert.deepEqual(collectWidgets([{}, { toolName: 5, output: {} }, { toolName: "get_schedule" }] as never), []);
 

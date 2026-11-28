@@ -92,6 +92,27 @@ CREATE TABLE IF NOT EXISTS blocked_slots (
   created_at TEXT DEFAULT utc_now()
 );
 
+-- Repeating blocked time ("lunch every weekday"). One row is the rule; the
+-- days are worked out when the calendar is read, so nothing has to be copied.
+CREATE TABLE IF NOT EXISTS block_rules (
+  id SERIAL PRIMARY KEY,
+  staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+  weekdays TEXT NOT NULL,      -- "1,2,3,4,5"; 0 = Sunday
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  reason TEXT DEFAULT '',
+  start_date TEXT NOT NULL,
+  end_date TEXT,               -- empty: no end
+  created_at TEXT DEFAULT utc_now()
+);
+
+-- Single days taken out of a repeating block.
+CREATE TABLE IF NOT EXISTS block_rule_skips (
+  rule_id INTEGER NOT NULL REFERENCES block_rules(id) ON DELETE CASCADE,
+  skip_date TEXT NOT NULL,
+  PRIMARY KEY (rule_id, skip_date)
+);
+
 -- Products (retail stock)
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY,

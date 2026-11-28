@@ -630,3 +630,29 @@ test("ask after a failed run: the assistant answers the waiting client", async (
   assert.equal(seen.calls, 1);
   assert.equal((await clientSees(token)).messages.at(-1).body, "We are closed on Sunday.\n- Tolly");
 });
+
+test("the assistant speaks to the barber directly when the shop has one barber", async () => {
+  const settings = await (await import("./settings.js")).getSettings();
+  // Two active barbers: we do not know who reads the chat, so no name is given.
+  assert.equal(await agent.soleBarber(), null);
+  assert.ok(!agent.staffPrompt(settings, false, await agent.soleBarber()).includes("You are talking with"));
+
+  await db.run("UPDATE staff SET active = 0 WHERE name = 'Dre'");
+  try {
+    assert.equal(await agent.soleBarber(), "Marcus");
+    const seen = script(["You have nothing tomorrow."]);
+    await call("POST", "/api/assistant/messages", { body: "What do I have tomorrow?" });
+    await agent.agentIdle();
+    const system = JSON.stringify(JSON.parse(seen.prompts[0]).filter((m: any) => m.role === "system"));
+    assert.ok(system.includes("You are talking with Marcus"));
+    assert.ok(system.includes("Texts to clients still name the barber."));
+    // With no name, the assistant prompt names nobody.
+    assert.ok(!agent.staffPrompt(settings).includes("Marcus"));
+    // A client chat never gets this line.
+    const client = script(["Hi!"]);
+    await say("Hello");
+    assert.ok(!client.prompts[0].includes("You are talking with"));
+  } finally {
+    await db.run("UPDATE staff SET active = 1 WHERE name = 'Dre'");
+  }
+});

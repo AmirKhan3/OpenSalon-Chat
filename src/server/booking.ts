@@ -1,5 +1,6 @@
 import { get, query } from "./db.js";
 import type { Busy } from "./scheduling.js";
+import { blockedBetween } from "./blocks.js";
 
 /** Helpers shared by the staff API and the public booking API. */
 
@@ -43,10 +44,7 @@ export async function busyFor(staffId: number, date: string, excludeAppointmentI
        ${excludeAppointmentId ? "AND a.id != ?" : ""}`,
     excludeAppointmentId ? [staffId, date, excludeAppointmentId] : [staffId, date],
   );
-  const blocks = await query<{ start_time: string; end_time: string; reason: string | null }>(
-    "SELECT start_time, end_time, reason FROM blocked_slots WHERE staff_id = ? AND blocked_date = ?",
-    [staffId, date],
-  );
+  const blocks = await blockedBetween(date, date, staffId);
   return [
     ...appts.map((a): Busy => ({
       kind: "appointment", start_time: a.start_time, end_time: a.end_time,

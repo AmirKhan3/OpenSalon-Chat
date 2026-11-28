@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ComputerDesktopIcon, MoonIcon, SunIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
+import { useApp } from "../context";
+import type { BlockRule } from "../types";
+import { useConfirm } from "./confirm-sheet";
+import { barberChoice, soloBarber } from "@/lib/solo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -357,6 +361,8 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
         </CardContent>
       </Card>
 
+      <Breaks />
+
       <CalendarLinks />
 
       {sms && <Connections sms={sms} stripeConnected={stripeConnected} />}
@@ -421,6 +427,134 @@ function Connections({ sms, stripeConnected }: { sms: SmsInfo; stripeConnected: 
             {stripeConnected ? "Connected." : "Not connected. Set STRIPE_SECRET_KEY on the server to take pre-pay."}
           </p>
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Weekdays", "Every day", or the day names. */
+function daysText(days: number[]): string {
+  const key = [...days].sort((a, b) => a - b).join(",");
+  if (key === "0,1,2,3,4,5,6") return "Every day";
+  if (key === "1,2,3,4,5") return "Weekdays";
+  if (key === "0,6") return "Weekends";
+  return days.map((d) => DAY_SHORT[d]).join(", ");
+}
+
+/** Time that is closed every week, such as lunch. Clients cannot book it. */
+function Breaks() {
+  const { staffLookup, addBlockRule, deleteBlockRule } = useApp();
+  const [rules, setRules] = useState<BlockRule[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [start, setStart] = useState("12:00");
+  const [end, setEnd] = useState("13:00");
+  const [reason, setReason] = useState("Lunch");
+  const [ask, sheet] = useConfirm();
+  const staffId = barberChoice(staffLookup, picked);
+  const solo = soloBarber(staffLookup);
+
+  const load = () => api<{ rules: BlockRule[] }>("GET", "/api/block-rules")
+    .then((d) => setRules(d.rules))
+    .catch((e: Error) => setError(e.message));
+  useEffect(() => { load(); }, []);
+
+  const toggle = (day: number) => setDays((all) => (all.includes(day) ? all.filter((d) => d !== day) : [...all, day]));
+
+  const save = async () => {
+    setError(null);
+    setNotice(null);
+    if (!staffId) return setError("Choose a barber.");
+    if (days.length === 0) return setError("Pick at least one day.");
+    if (!start || !end || start >= end) return setError("The end time must be after the start time.");
+    setSaving(true);
+    try {
+      const made = await addBlockRule({ staff_id: Number(staffId), weekdays: days, start_time: start, end_time: end, reason: reason.trim() });
+      const n = made.bookings.length;
+      if (n > 0) setNotice(`Saved. ${n} ${n === 1 ? "booking is" : "bookings are"} already in this time. ${n === 1 ? "It stays" : "They stay"} booked.`);
+      setAdding(false);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = (rule: BlockRule) => ask({
+    title: "Remove this break?",
+    text: `${rule.reason || "Blocked"}, ${daysText(rule.weekdays)}, ${rule.start_time} to ${rule.end_time}. Clients can book this time again.`,
+    action: "Remove",
+    run: async () => { await deleteBlockRule(rule.id); await load(); },
+  });
+
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Breaks</CardTitle></CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <p className="text-muted-foreground">Time that is closed every week, like lunch. Clients cannot book it.</p>
+        {error && <p role="alert" className="text-destructive">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        {!rules && !error && <p className="text-muted-foreground">Loading...</p>}
+        {rules && rules.length === 0 && !adding && <p className="text-muted-foreground">No breaks yet.</p>}
+        {rules?.map((rule) => (
+          <div key={rule.id} className="flex items-center gap-3 border-t pt-3 first:border-t-0 first:pt-0">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{rule.reason || "Blocked"}</p>
+              <p className="text-muted-foreground">
+                {daysText(rule.weekdays)}, {rule.start_time} to {rule.end_time}{!solo && rule.staff_name ? `, ${rule.staff_name}` : ""}{rule.end_date ? `, until ${rule.end_date}` : ""}
+              </p>
+            </div>
+            <Button type="button" variant="ghost" onClick={() => remove(rule)}>Remove</Button>
+          </div>
+        ))}
+        {adding ? (
+          <div className="space-y-3 rounded-xl border p-3">
+            {!solo && (
+              <div className="space-y-1.5">
+                <Label htmlFor="break-barber">Barber</Label>
+                <select id="break-barber" className={selectClass} value={picked} onChange={(e) => setPicked(e.currentTarget.value)}>
+                  <option value="">Choose a barber</option>
+                  {staffLookup.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
+                </select>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="break-reason">Name</Label>
+              <Input id="break-reason" value={reason} maxLength={200} onInput={(e: Event) => setReason(val(e))} />
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">Days</span>
+              <div className="flex flex-wrap gap-2">
+                {DAY_SHORT.map((name, i) => (
+                  <button
+                    key={name} type="button" aria-pressed={days.includes(i)} aria-label={DAYS[i]}
+                    className={cn("h-11 min-w-11 rounded-full border px-3 text-sm font-medium", days.includes(i) ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground")}
+                    onClick={() => toggle(i)}
+                  >{name}</button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Input type="time" className="w-32" aria-label="Break starts" value={start} onInput={(e: Event) => setStart(val(e))} />
+              <span className="text-muted-foreground">to</span>
+              <Input type="time" className="w-32" aria-label="Break ends" value={end} onInput={(e: Event) => setEnd(val(e))} />
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" disabled={saving} onClick={save}>{saving ? "Saving..." : "Save break"}</Button>
+              <Button type="button" variant="outline" onClick={() => { setAdding(false); setError(null); }}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <Button type="button" variant="outline" onClick={() => { setAdding(true); setNotice(null); }}>Add a break</Button>
+        )}
+        {sheet}
       </CardContent>
     </Card>
   );

@@ -48,6 +48,9 @@ export interface AppContextValue {
   setCalendarView: (view: CalendarViewKind) => void;
   addBlockedSlot: (data: { staff_id: number; blocked_date: string; start_time: string; end_time: string; reason?: string; allow_conflict?: boolean }) => Promise<void>;
   deleteBlockedSlot: (id: number) => Promise<void>;
+  addBlockRule: (data: { staff_id: number; weekdays: number[]; start_time: string; end_time: string; reason?: string }) => Promise<{ bookings: { date: string; start_time: string; end_time: string; client: string }[] }>;
+  deleteBlockRule: (id: number) => Promise<void>;
+  skipBlockRuleDate: (id: number, date: string) => Promise<void>;
 
   // Clients
   clients: Client[];

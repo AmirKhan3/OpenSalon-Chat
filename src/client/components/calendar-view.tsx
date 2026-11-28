@@ -1,7 +1,9 @@
+import type { ComponentType } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../context";
 import type { Appointment, BlockedSlot } from "../types";
-import { ArrowDownTrayIcon, CalendarDaysIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, ListBulletIcon, NoSymbolIcon, PlusIcon, StopIcon, TableCellsIcon, ViewColumnsIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowDownTrayIcon, CalendarDaysIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, NoSymbolIcon, PlusIcon, QueueListIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { CalendarThreeDayIcon, CalendarWeekIcon } from "./calendar-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,11 +22,12 @@ import { useConfirm } from "./confirm-sheet";
 
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 
-const VIEW_ICONS: Record<CalendarViewKind, typeof CalendarDaysIcon> = {
-  schedule: ListBulletIcon,
-  day: StopIcon,
-  "3day": ViewColumnsIcon,
-  week: TableCellsIcon,
+type ViewIconKind = ComponentType<{ className?: string; "aria-hidden"?: "true" }>;
+const VIEW_ICONS: Record<CalendarViewKind, ViewIconKind> = {
+  schedule: QueueListIcon as ViewIconKind,
+  day: CalendarIcon as ViewIconKind,
+  "3day": CalendarThreeDayIcon,
+  week: CalendarWeekIcon,
 };
 
 /** One column of the timeline: a staff member's day, the bookings with no staff, or a whole day. */
@@ -81,7 +84,7 @@ export function CalendarView() {
   const {
     calendarAppointments, calendarBlocked, calendarDate, setCalendarDate,
     calendarView, setCalendarView,
-    staffLookup, navigate, deleteBlockedSlot, addBlockedSlot, setError,
+    staffLookup, navigate, deleteBlockedSlot, addBlockedSlot, deleteBlockRule, skipBlockRuleDate, setError,
   } = useApp();
   const solo = soloBarber(staffLookup);
   const [showViews, setShowViews] = useState(false);
@@ -98,11 +101,20 @@ export function CalendarView() {
   const [monthShown, setMonthShown] = useState<string | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [ask, sheet] = useConfirm();
-  const unblock = (block: BlockedSlot) => ask({
-    title: "Remove this blocked time?",
-    text: `${block.reason || "Blocked"}, ${block.start_time} to ${block.end_time}. Clients can book this time again.`,
-    action: "Remove", run: () => deleteBlockedSlot(block.id),
-  });
+  const unblock = (block: BlockedSlot) => {
+    const what = `${block.reason || "Blocked"}, ${block.start_time} to ${block.end_time}.`;
+    const ruleId = block.rule_id;
+    if (!ruleId) {
+      ask({ title: "Remove this blocked time?", text: `${what} Clients can book this time again.`, action: "Remove", run: () => deleteBlockedSlot(block.id) });
+      return;
+    }
+    ask({
+      title: "Remove this repeating block?",
+      text: `${what} It repeats every week. Open only this day, or remove it from every week.`,
+      action: "Open this day only", destructive: false, run: () => skipBlockRuleDate(ruleId, block.blocked_date),
+      second: { action: "Remove from every week", run: () => deleteBlockRule(ruleId) },
+    });
+  };
   const [nowMinutes, setNowMinutes] = useState(minutesNow);
   const scroller = useRef<HTMLDivElement>(null);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
@@ -291,6 +303,7 @@ export function CalendarView() {
               onClick={() => setMonthShown(monthShown === null ? shiftMonth(calendarDate, 0) : null)}
               className="flex h-11 items-center gap-1 rounded-full px-3 text-xl font-semibold tracking-tight active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
+              <CalendarDaysIcon className="h-5 w-5 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="truncate">{monthOf(monthShown ?? calendarDate)}</span>
               <ChevronDownIcon className={cn("h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform", monthShown !== null && "rotate-180")} aria-hidden="true" />
             </button>

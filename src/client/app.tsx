@@ -162,7 +162,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <AppContext.Provider value={appState}>
-      <div className="flex h-dvh flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:block print:h-auto print:overflow-visible">
+      <div className="fixed inset-0 flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible">
         <Sidebar currentView={view} onLogout={onLogout} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
         <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} pb-[calc(5.25rem+var(--tolly-bar,0rem))] pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>

@@ -1,5 +1,6 @@
 import { query } from "./db.js";
 import { toMinutes } from "./scheduling.js";
+import { blockedBetween } from "./blocks.js";
 import type { ShopSettings } from "./settings.js";
 import { daysBetween, isValidDate, minutesToTime, timeToMinutes, weekdayOf, type ShopNow } from "./shoptime.js";
 
@@ -61,10 +62,7 @@ export async function loadDay(date: string): Promise<DayLoad> {
     add(a.staff_id, a.start_time, a.end_time);
     bookings.set(a.staff_id, (bookings.get(a.staff_id) ?? 0) + 1);
   }
-  const blocks = await query<{ staff_id: number; start_time: string; end_time: string }>(
-    "SELECT staff_id, start_time, end_time FROM blocked_slots WHERE blocked_date = ?",
-    [date],
-  );
+  const blocks = await blockedBetween(date, date);
   for (const b of blocks) add(b.staff_id, b.start_time, b.end_time);
   return { busy, bookings };
 }

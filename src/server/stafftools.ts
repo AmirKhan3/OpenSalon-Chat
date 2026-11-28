@@ -7,6 +7,10 @@ import { money, releaseExpiredHolds, settlePrepayOnStaffChange } from "./prepay.
 import { activeBarbers, activeServices, clientByPhone, isPhone, normalizePhone, pickServices } from "./clientbooking.js";
 import { availabilityFor, DAYS } from "./clienttools.js";
 import { busyFor, nextIdentifier } from "./booking.js";
+import {
+  blockRuleProblem, blockedBetween, bookingsUnderRule, createBlockRule, deleteBlockRule, describeWeekdays,
+  getBlockRule, listBlockRules, sameBlockRule, skipBlockRuleDate,
+} from "./blocks.js";
 import { findConflicts } from "./scheduling.js";
 import { oneAtATime } from "./lock.js";
 import { emitBookingEvent } from "./events.js";
@@ -136,11 +140,11 @@ export function staffTools(options: { automationRun?: boolean } = {}) {
            WHERE a.scheduled_date = ? AND a.status != 'cancelled' ORDER BY a.start_time, a.id`,
           [date],
         );
-        const blocked = await query<{ start_time: string; end_time: string; reason: string; barber: string }>(
-          `SELECT b.start_time, b.end_time, b.reason, s.name AS barber FROM blocked_slots b JOIN staff s ON s.id = b.staff_id
-           WHERE b.blocked_date = ? ORDER BY b.start_time`,
-          [date],
-        );
+        const names = new Map((await query<{ id: number; name: string }>("SELECT id, name FROM staff")).map((s) => [s.id, s.name]));
+        const blocked = (await blockedBetween(date, date)).map((b) => ({
+          start_time: b.start_time, end_time: b.end_time, reason: b.reason, barber: names.get(b.staff_id) ?? "",
+          ...(b.rule_id ? { repeating_block_id: b.rule_id } : {}),
+        }));
         return {
           date, day: DAYS[weekdayOf(date)],
           bookings: bookings.map((b) => ({
@@ -450,7 +454,7 @@ export function staffTools(options: { automationRun?: boolean } = {}) {
     }),
 
     block_time: tool({
-      description: "Block time for one barber so nobody can book it (lunch, day off). Refuses when bookings overlap, and lists them.",
+      description: "Block time for one barber on ONE day so nobody can book it (lunch today, a day off). Refuses when bookings overlap, and lists them. For time that repeats (every day, every week, every Monday), use block_repeating_time instead: never call this once per day.",
       inputSchema: z.object({
         staff_id: z.number().int(),
         date: z.string().describe("YYYY-MM-DD"),
@@ -478,6 +482,74 @@ export function staffTools(options: { automationRun?: boolean } = {}) {
         await run("INSERT INTO blocked_slots (staff_id, blocked_date, start_time, end_time, reason) VALUES (?, ?, ?, ?, ?)",
           [staff_id, date, start, end, reason.trim()]);
         return { ok: true, barber: barber.name, date, day: DAYS[weekdayOf(date)], time: `${start}-${end}` };
+      }),
+    }),
+
+    block_repeating_time: tool({
+      description: "Block the same time on the same days of every week for one barber (lunch every weekday, Mondays off). One call covers all the weeks: it goes on with no end unless you give last_date. Bookings already in that time stay booked, and are listed in the answer.",
+      inputSchema: z.object({
+        staff_id: z.number().int(),
+        weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).describe("0 = Sunday, 1 = Monday ... 6 = Saturday. Every day is [0,1,2,3,4,5,6]. Weekdays are [1,2,3,4,5]."),
+        start: z.string().describe("HH:MM"),
+        end: z.string().describe("HH:MM. Use 23:59 for the end of the day."),
+        reason: z.string().max(200),
+        first_date: z.string().optional().describe("YYYY-MM-DD. Today when left out."),
+        last_date: z.string().optional().describe("YYYY-MM-DD. Leave out for no end."),
+      }),
+      execute: ({ staff_id, weekdays, start, end, reason, first_date, last_date }) => oneAtATime(async () => {
+        const barber = (await activeBarbers()).find((b) => b.id === staff_id);
+        if (!barber) return { error: "There is no barber with that id. Use list_services_and_barbers." };
+        const today = shopNow((await getSettings()).timezone).date;
+        const wanted = { staff_id, weekdays, start_time: start, end_time: end, reason, start_date: first_date || today, end_date: last_date || null };
+        const problem = blockRuleProblem(wanted);
+        if (problem) return { error: problem };
+        const same = await sameBlockRule(wanted);
+        if (same) return { error: `${barber.name} already has this repeating block. Nothing was added.`, repeating_block_id: same.id };
+        await releaseExpiredHolds();
+        const rule = await createBlockRule(wanted);
+        const clashes = await bookingsUnderRule(rule, today);
+        return {
+          ok: true, repeating_block_id: rule.id, barber: barber.name, days: describeWeekdays(rule.weekdays), time: `${start}-${end}`,
+          reason: rule.reason, from: rule.start_date, until: rule.end_date ?? "",
+          ...(clashes.length > 0 ? {
+            warning: `${clashes.length} ${clashes.length === 1 ? "booking is" : "bookings are"} already in this time and ${clashes.length === 1 ? "stays" : "stay"} booked. Tell the owner.`,
+            bookings_in_this_time: clashes.slice(0, 20).map((b) => ({ date: b.date, time: `${b.start_time}-${b.end_time}`, client: b.client })),
+          } : {}),
+        };
+      }),
+    }),
+
+    list_repeating_blocks: tool({
+      description: "Every repeating block (time that is closed on the same days each week), with its id. The owner sees no card for this, so say the result in one or two short sentences.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const names = new Map((await query<{ id: number; name: string }>("SELECT id, name FROM staff")).map((s) => [s.id, s.name]));
+        return {
+          repeating_blocks: (await listBlockRules()).map((r) => ({
+            repeating_block_id: r.id, barber: names.get(r.staff_id) ?? "", days: describeWeekdays(r.weekdays),
+            time: `${r.start_time}-${r.end_time}`, reason: r.reason, from: r.start_date, until: r.end_date ?? "",
+          })),
+        };
+      },
+    }),
+
+    remove_repeating_block: tool({
+      description: "Remove a repeating block, so clients can book that time again. Give only_date to open just one day and keep the rest (\"no lunch break this Friday\"). Get the id from list_repeating_blocks or get_schedule.",
+      inputSchema: z.object({
+        repeating_block_id: z.number().int(),
+        only_date: z.string().optional().describe("YYYY-MM-DD. Open only this day. Leave out to remove the whole repeating block."),
+      }),
+      execute: ({ repeating_block_id, only_date }) => oneAtATime(async () => {
+        const rule = await getBlockRule(repeating_block_id);
+        if (!rule) return { error: "There is no repeating block with that id. Use list_repeating_blocks." };
+        const barber = (await get<{ name: string }>("SELECT name FROM staff WHERE id = ?", [rule.staff_id]))?.name ?? "";
+        const time = `${rule.start_time}-${rule.end_time}`;
+        if (only_date) {
+          if (!(await skipBlockRuleDate(rule, only_date))) return { error: "This repeating block is not on that day. Nothing was changed." };
+          return { ok: true, barber, date: only_date, day: DAYS[weekdayOf(only_date)], time, reason: rule.reason, kept: "The other days stay blocked." };
+        }
+        await deleteBlockRule(rule.id);
+        return { ok: true, barber, days: describeWeekdays(rule.weekdays), time, reason: rule.reason };
       }),
     }),
 

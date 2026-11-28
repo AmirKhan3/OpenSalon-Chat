@@ -5,6 +5,7 @@ import { addDays, isValidDate, shopNow, TIME, wallClock } from "./shoptime.js";
 import { bookingByToken, ensureToken, newToken, servicesOf, TOKEN, type BookingRow } from "./clientbooking.js";
 import { manageLink } from "./clienttools.js";
 import { publicBaseUrl } from "./public.js";
+import { blockedBetween } from "./blocks.js";
 
 /**
  * Calendars.
@@ -216,10 +217,7 @@ export async function barberFeed(token: string): Promise<string | null> {
      WHERE a.staff_id = ? AND a.scheduled_date >= ? AND a.scheduled_date <= ? ORDER BY x.id`,
     [barber.id, from, to],
   );
-  const blocks = await query<{ id: number; blocked_date: string; start_time: string; end_time: string; reason: string | null }>(
-    "SELECT id, blocked_date, start_time, end_time, reason FROM blocked_slots WHERE staff_id = ? AND blocked_date >= ? AND blocked_date <= ? ORDER BY blocked_date, start_time, id",
-    [barber.id, from, to],
-  );
+  const blocks = await blockedBetween(from, to, barber.id);
 
   const events: CalendarEvent[] = bookings.map((b) => {
     const services = names.filter((n) => n.appointment_id === b.id).map((n) => n.name).join(", ");

@@ -1,6 +1,7 @@
 import { dbGeneration, get, query, run } from "./db.js";
 import { ensureDefaultAutomations } from "./automations.js";
 import { getSettings, type ShopSettings } from "./settings.js";
+import { blockedBetween } from "./blocks.js";
 import { addDays, daysBetween, minutesToTime, shopNow, timeToMinutes, weekdayOf, type ShopNow } from "./shoptime.js";
 
 /**
@@ -247,10 +248,11 @@ export async function seedBusyShop(): Promise<void> {
     const to = addDays(now.date, BUSY_DAYS_AHEAD);
     const taken = await query<{ scheduled_date: string; start_time: string; end_time: string }>(
       `SELECT scheduled_date, start_time, end_time FROM appointments
-       WHERE staff_id = ? AND status != 'cancelled' AND scheduled_date >= ? AND scheduled_date <= ?
-       UNION ALL SELECT blocked_date, start_time, end_time FROM blocked_slots
-       WHERE staff_id = ? AND blocked_date >= ? AND blocked_date <= ?`,
-      [barber.id, from, to, barber.id, from, to]);
+       WHERE staff_id = ? AND status != 'cancelled' AND scheduled_date >= ? AND scheduled_date <= ?`,
+      [barber.id, from, to]);
+    for (const b of await blockedBetween(from, to, barber.id)) {
+      taken.push({ scheduled_date: b.blocked_date, start_time: b.start_time, end_time: b.end_time });
+    }
     const visits: BusyVisit[] = [];
     for (let day = -BUSY_DAYS_BACK; day <= BUSY_DAYS_AHEAD; day++) {
       const date = addDays(now.date, day);

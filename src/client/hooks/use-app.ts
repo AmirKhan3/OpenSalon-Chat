@@ -234,6 +234,23 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     await fetchCalendar(calendarDate);
   }, [calendarDate, fetchCalendar]);
 
+  // Repeating blocks (lunch every day). The calendar shows them, so it loads again.
+  const addBlockRule = useCallback(async (data: { staff_id: number; weekdays: number[]; start_time: string; end_time: string; reason?: string }) => {
+    const made = await api<{ bookings: { date: string; start_time: string; end_time: string; client: string }[] }>("POST", "/api/block-rules", data);
+    await fetchCalendar(calendarDate);
+    return made;
+  }, [calendarDate, fetchCalendar]);
+
+  const deleteBlockRule = useCallback(async (id: number) => {
+    await api("DELETE", `/api/block-rules/${id}`);
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
+  const skipBlockRuleDate = useCallback(async (id: number, date: string) => {
+    await api("POST", `/api/block-rules/${id}/skip`, { date });
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
   // ── Clients CRUD ──
 
   const setClientsPage = useCallback((page: number) => setClientsPag((p) => ({ ...p, page })), []);
@@ -348,7 +365,7 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     addAppointment, updateAppointment, deleteAppointment,
     selectedAppointment, selectAppointment, addAppointmentNote, deleteAppointmentNote,
     calendarAppointments, calendarBlocked, calendarDate, setCalendarDate, calendarView, setCalendarView,
-    addBlockedSlot, deleteBlockedSlot,
+    addBlockedSlot, deleteBlockedSlot, addBlockRule, deleteBlockRule, skipBlockRuleDate,
     clients, clientsPag, setClientsPage, clientsSearch, setClientsSearch,
     addClient, createClient, updateClient, deleteClient,
     selectedClient, selectedClientAppointments, selectClient,

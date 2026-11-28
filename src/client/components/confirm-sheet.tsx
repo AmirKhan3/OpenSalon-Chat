@@ -16,6 +16,9 @@ interface ConfirmSheetProps {
   typeToConfirm?: string;
   /** False for a step that removes nothing, so the button is not red. */
   destructive?: boolean;
+  /** A second way to go ahead, shown under the first, for example "Remove from every week". */
+  secondAction?: string;
+  onSecond?: () => void;
   busy?: boolean;
   error?: string | null;
   onConfirm: () => void;
@@ -23,7 +26,7 @@ interface ConfirmSheetProps {
 }
 
 /** Asks before something is removed. A sheet, not a browser pop-up. */
-export function ConfirmSheet({ open, title, text, action, typeToConfirm, destructive = true, busy, error, onConfirm, onCancel }: ConfirmSheetProps) {
+export function ConfirmSheet({ open, title, text, action, typeToConfirm, destructive = true, secondAction, onSecond, busy, error, onConfirm, onCancel }: ConfirmSheetProps) {
   const [typed, setTyped] = useState("");
   const ready = !typeToConfirm || typedMatches(typed, typeToConfirm);
   return (
@@ -46,6 +49,9 @@ export function ConfirmSheet({ open, title, text, action, typeToConfirm, destruc
         <div className="flex flex-col gap-2">
           {/* Off while the sheet slides away, so a second tap cannot run it twice. */}
           <Button variant={destructive ? "destructive" : "default"} size="lg" disabled={!open || !ready || busy} onClick={() => { setTyped(""); onConfirm(); }}>{action}</Button>
+          {secondAction && onSecond && (
+            <Button variant="outline" size="lg" className="text-destructive" disabled={!open || !ready || busy} onClick={() => { setTyped(""); onSecond(); }}>{secondAction}</Button>
+          )}
           <Button variant="outline" size="lg" onClick={() => { setTyped(""); onCancel(); }}>Cancel</Button>
         </div>
       </DialogContent>
@@ -61,6 +67,8 @@ export interface ConfirmAsk {
   destructive?: boolean;
   /** Runs after the person says yes. If it fails, the sheet stays open and shows why. */
   run: () => void | Promise<void>;
+  /** A second choice with its own step, shown under the first. */
+  second?: { action: string; run: () => void | Promise<void> };
 }
 
 /**
@@ -75,11 +83,11 @@ export function useConfirm(): [(next: ConfirmAsk) => void, ComponentChildren] {
   const [error, setError] = useState<string | null>(null);
 
   const ask = (next: ConfirmAsk) => { setAsked(next); setError(null); setOpen(true); };
-  const confirm = async () => {
+  const confirm = async (step?: () => void | Promise<void>) => {
     if (!asked || busy) return;
     setBusy(true);
     try {
-      await asked.run();
+      await (step ?? asked.run)();
       setOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not work. Try again.");
@@ -91,7 +99,8 @@ export function useConfirm(): [(next: ConfirmAsk) => void, ComponentChildren] {
   const sheet = asked ? (
     <ConfirmSheet
       open={open} title={asked.title} text={asked.text} action={asked.action} typeToConfirm={asked.typeToConfirm}
-      destructive={asked.destructive} busy={busy} error={error} onConfirm={confirm}
+      destructive={asked.destructive} busy={busy} error={error} onConfirm={() => confirm()}
+      secondAction={asked.second?.action} onSecond={asked.second ? () => confirm(asked.second!.run) : undefined}
       // The sheet stays until the step ends, so a late error cannot land in the next question.
       onCancel={() => { if (!busy) setOpen(false); }}
     />

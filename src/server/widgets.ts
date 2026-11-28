@@ -72,6 +72,14 @@ const DONE: Record<string, { title: string; lines: (o: Rec) => [string, unknown]
   },
   delete_appointment: { title: "Appointment deleted", lines: (o) => [["Client", o.client], ["Was", when(o)]] },
   block_time: { title: "Time blocked", lines: (o) => [["Barber", o.barber], ["When", when(o)]] },
+  block_repeating_time: {
+    title: "Repeating block added",
+    lines: (o) => [["Barber", o.barber], ["Days", o.days], ["Time", o.time], ["For", o.reason], ["From", o.from], ["Until", o.until]],
+  },
+  remove_repeating_block: {
+    title: "Repeating block removed",
+    lines: (o) => [["Barber", o.barber], ["Days", o.days], ["Only on", o.date ? when({ day: o.day, date: o.date }) : ""], ["Time", o.time], ["For", o.reason], ["Note", o.kept]],
+  },
   record_payment: {
     title: "Payment recorded",
     lines: (o) => [["Client", o.client], ["Amount", o.amount], ["Tip", o.tip], ["Method", o.method], ["Paid on", o.paid_on], ["Still due", o.still_due], ["Reference", o.reference]],
@@ -240,12 +248,18 @@ function isEmpty(w: Widget): boolean {
 /**
  * The widgets for one answer, from every tool result of the run, oldest first.
  * After an action, the lookups made before it are dropped: the card shows what
- * was done, not what the assistant read on the way.
+ * was done, not what the assistant read on the way. The lists the assistant reads
+ * only to find an id (the barbers, the services) are also dropped when it used
+ * any other tool in the same answer, even one that failed.
  */
+const ID_LOOKUPS = new Set(["list_services_and_barbers", "list_services", "list_staff"]);
+
 export function collectWidgets(results: { toolName?: unknown; output?: unknown }[], money: Money = defaultMoney): Widget[] {
   let all: Widget[] = [];
+  const onlyLookups = results.every((r) => typeof r?.toolName !== "string" || ID_LOOKUPS.has(r.toolName));
   for (const r of results) {
     if (typeof r?.toolName !== "string") continue;
+    if (!onlyLookups && ID_LOOKUPS.has(r.toolName)) continue;
     let made: Widget[] = [];
     try { made = widgetsFor(r.toolName, r.output, money); } catch { made = []; }
     all.push(...made.filter((w) => !isEmpty(w)));

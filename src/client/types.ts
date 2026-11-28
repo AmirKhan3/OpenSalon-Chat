@@ -89,6 +89,22 @@ export interface BlockedSlot {
   end_time: string;
   reason: string;
   created_at: string;
+  /** Set when this time comes from a repeating block. The id is then negative. */
+  rule_id?: number | null;
+}
+
+/** Time that is closed on the same days every week, for example lunch. */
+export interface BlockRule {
+  id: number;
+  staff_id: number;
+  staff_name?: string;
+  /** 0 = Sunday ... 6 = Saturday. */
+  weekdays: number[];
+  start_time: string;
+  end_time: string;
+  reason: string;
+  start_date: string;
+  end_date: string | null;
 }
 
 export interface Product {

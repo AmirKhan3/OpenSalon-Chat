@@ -5,14 +5,18 @@ import { findConflicts, describeConflicts, toMinutes, type Busy } from "./schedu
 import { ensureSeeded } from "./seed.js";
 import { oneAtATime } from "./lock.js";
 import { addMinutes, busyFor, nextIdentifier } from "./booking.js";
-import { registerSettingsRoutes } from "./settings.js";
+import { getSettings, registerSettingsRoutes } from "./settings.js";
 import { registerChatRoutes } from "./chat.js";
 import { registerSmsRoutes } from "./sms.js";
 import { registerAutomationRoutes } from "./automations.js";
 import { registerCalendarRoutes } from "./calendar.js";
 import { registerPaymentRoutes } from "./paymentroutes.js";
 import { emitBookingEvent } from "./events.js";
-import { utcStamp } from "./shoptime.js";
+import { shopNow, utcStamp } from "./shoptime.js";
+import {
+  blockRuleProblem, blockedBetween, bookingsUnderRule, createBlockRule, deleteBlockRule, getBlockRule,
+  listBlockRules, sameBlockRule, skipBlockRuleDate,
+} from "./blocks.js";
 import { registerPublicRoutes } from "./public.js";
 import { registerStripeRoutes, settlePrepayOnStaffChange } from "./prepay.js";
 import { registerAuthRoutes, requireStaff } from "./auth.js";
@@ -68,7 +72,7 @@ registerCronRoutes(app);
 // Booking writes check for overlaps and then save. Run them one at a time,
 // so two requests at the same moment cannot both take the same slot.
 app.use("/api/*", async (c, next) => {
-  const write = c.req.method !== "GET" && /^\/api\/(appointments|blocked-slots|public\/bookings|stripe\/webhook)(\/|$)/.test(c.req.path);
+  const write = c.req.method !== "GET" && /^\/api\/(appointments|blocked-slots|block-rules|public\/bookings|stripe\/webhook)(\/|$)/.test(c.req.path);
   if (write) await oneAtATime(next);
   else await next();
 });
@@ -181,6 +185,9 @@ const BlockedSlotSchema = z.object({
   end_time: z.string(),
   reason: z.string(),
   created_at: z.string(),
+  rule_id: z.number().int().nullable().optional().openapi({
+    description: "Set when this is one day of a repeating block. The id is then negative.",
+  }),
 }).openapi("BlockedSlot");
 
 const ProductSchema = z.object({
@@ -365,13 +372,10 @@ app.openapi(getCalendar, async (c) => {
     (apt as Record<string, unknown>).appointment_services = svcs;
   }
 
-  const blocked = await query<any>(
-    `SELECT b.*, s.name as staff_name FROM blocked_slots b
-     LEFT JOIN staff s ON s.id = b.staff_id
-     WHERE b.blocked_date >= ? AND b.blocked_date <= ?
-     ORDER BY b.start_time ASC`,
-    [start, end],
-  );
+  const barberNames = new Map((await query<{ id: number; name: string }>("SELECT id, name FROM staff")).map((s) => [s.id, s.name]));
+  const blocked = (await blockedBetween(start, end))
+    .map((b) => ({ ...b, staff_name: barberNames.get(b.staff_id) ?? "", created_at: "" }))
+    .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
   return c.json({ appointments, blocked_slots: blocked }, 200);
 });
@@ -1121,6 +1125,102 @@ const deleteBlockedSlot = createRoute({
 app.openapi(deleteBlockedSlot, async (c) => {
   const id = Number(c.req.valid("param").id);
   await run("DELETE FROM blocked_slots WHERE id = ?", [id]);
+  return c.json({ ok: true }, 200);
+});
+
+// ── Repeating blocks ("lunch every weekday") ──────────────────────
+
+const BlockRuleSchema = z.object({
+  id: z.number().int(),
+  staff_id: z.number().int(),
+  staff_name: z.string(),
+  weekdays: z.array(z.number().int()).openapi({ description: "0 = Sunday ... 6 = Saturday" }),
+  start_time: z.string(),
+  end_time: z.string(),
+  reason: z.string(),
+  start_date: z.string(),
+  end_date: z.string().nullable(),
+}).openapi("BlockRule");
+
+const ClashSchema = z.object({ date: z.string(), start_time: z.string(), end_time: z.string(), client: z.string() });
+
+const listBlockRulesRoute = createRoute({
+  method: "get",
+  path: "/api/block-rules",
+  responses: { 200: { description: "Repeating blocks", content: { "application/json": { schema: z.object({ rules: z.array(BlockRuleSchema) }) } } } },
+});
+
+app.openapi(listBlockRulesRoute, async (c) => {
+  const names = new Map((await query<{ id: number; name: string }>("SELECT id, name FROM staff")).map((s) => [s.id, s.name]));
+  const rules = (await listBlockRules()).map((r) => ({ ...r, staff_name: names.get(r.staff_id) ?? "" }));
+  return c.json({ rules }, 200);
+});
+
+const createBlockRuleRoute = createRoute({
+  method: "post",
+  path: "/api/block-rules",
+  request: {
+    body: { content: { "application/json": { schema: z.object({
+      staff_id: z.number().int(),
+      weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+      start_time: z.string(),
+      end_time: z.string(),
+      reason: z.string().max(200).optional(),
+      start_date: z.string().optional().openapi({ description: "YYYY-MM-DD. Today in the shop when left out." }),
+      end_date: z.string().nullable().optional(),
+    }) } } },
+  },
+  responses: {
+    201: {
+      description: "Created. Bookings already in that time stay booked, and are listed.",
+      content: { "application/json": { schema: z.object({ ok: z.boolean(), id: z.number().int(), bookings: z.array(ClashSchema) }) } },
+    },
+    400: { description: "Invalid", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+app.openapi(createBlockRuleRoute, async (c) => {
+  const body = c.req.valid("json");
+  const today = shopNow((await getSettings()).timezone).date;
+  const wanted = { ...body, start_date: body.start_date || today };
+  const problem = blockRuleProblem(wanted);
+  if (problem) return c.json({ error: problem }, 400);
+  if (!(await get("SELECT id FROM staff WHERE id = ?", [body.staff_id]))) return c.json({ error: "Pick a barber." }, 400);
+  if (await sameBlockRule(wanted)) return c.json({ error: "This break is already saved." }, 400);
+  const rule = await createBlockRule(wanted);
+  return c.json({ ok: true, id: rule.id, bookings: await bookingsUnderRule(rule, today) }, 201);
+});
+
+const deleteBlockRuleRoute = createRoute({
+  method: "delete",
+  path: "/api/block-rules/{id}",
+  request: { params: IdParam },
+  responses: { 200: { description: "Deleted", content: { "application/json": { schema: OkSchema } } } },
+});
+
+app.openapi(deleteBlockRuleRoute, async (c) => {
+  await deleteBlockRule(Number(c.req.valid("param").id));
+  return c.json({ ok: true }, 200);
+});
+
+const skipBlockRuleRoute = createRoute({
+  method: "post",
+  path: "/api/block-rules/{id}/skip",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: z.object({ date: z.string() }) } } },
+  },
+  responses: {
+    200: { description: "That one day is open again", content: { "application/json": { schema: OkSchema } } },
+    400: { description: "The block is not on that day", content: { "application/json": { schema: ErrorSchema } } },
+    404: { description: "Not found", content: { "application/json": { schema: ErrorSchema } } },
+  },
+});
+
+app.openapi(skipBlockRuleRoute, async (c) => {
+  const rule = await getBlockRule(Number(c.req.valid("param").id));
+  if (!rule) return c.json({ error: "This repeating block is gone." }, 404);
+  if (!(await skipBlockRuleDate(rule, c.req.valid("json").date))) return c.json({ error: "The block is not on that day." }, 400);
   return c.json({ ok: true }, 200);
 });
 

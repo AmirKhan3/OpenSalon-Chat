@@ -8,6 +8,7 @@ import { addMessage, assistantThread, getThread, handToBarber, lastStaffMessage,
 import { clientTools, DAYS, type ClientContext } from "./clienttools.js";
 import { MAX_TEXTS_PER_REQUEST, MAX_TEXTS_PER_RUN, staffTools } from "./stafftools.js";
 import { keepAlive } from "./background.js";
+import { query } from "./db.js";
 import { collectWidgets } from "./widgets.js";
 
 /**
@@ -135,15 +136,32 @@ function clientPrompt(settings: ShopSettings, thread: Thread): string {
   ].filter(Boolean).join("\n\n");
 }
 
-function staffPrompt(settings: ShopSettings, automationRun = false): string {
+/**
+ * The barber who reads the private chat. One sign-in is one barber for now,
+ * so we only know who it is when the shop has exactly one active barber.
+ */
+export async function soleBarber(): Promise<string | null> {
+  try {
+    const rows = await query<{ name: string }>("SELECT name FROM staff WHERE active = 1 ORDER BY id LIMIT 2");
+    const name = rows.length === 1 ? rows[0].name.trim().replace(/["`\s]+/g, " ").trim().slice(0, 60) : "";
+    return name || null;
+  } catch { return null; }
+}
+
+export function staffPrompt(settings: ShopSettings, automationRun = false, barber: string | null = null): string {
   return [
     `You are ${settings.agent_name}, the personal assistant of the barber who owns this shop. This chat is private: only staff read it.`,
     shopFacts(settings),
     [
       "Rules:",
+      barber
+        ? `- You are talking with ${barber}, the barber who owns this shop. Tool results show them as "${barber}". In this chat, speak to them directly: say "you" and "your" ("You have 6 bookings tomorrow", "your first client"). Never write to them about ${barber} as another person ("${barber} has..."). This is only for what you say in this chat. Texts to clients still name the barber.`
+        : '- In this chat, speak to the person you talk with directly: say "you" and "your". Texts to clients are not part of this chat.',
       "- Use the tools for every fact. Never invent a booking, a price or a number.",
       "- Be brief. Plain text, short sentences.",
-      "- The owner sees the result of each tool you use as a card under your answer: a day's schedule, a client, a report, a list, what you changed. Do not repeat that data in your text. An empty result or an error has no card, so say that in words. No lists, no tables, no markdown. Say the main point in one or two short sentences.",
+      "- The owner sees the result of each tool you use as a card under your answer: a day's schedule, a client, a report, a list, what you changed. Do not repeat that data in your text. An empty result or an error has no card, so say that in words. Say the main point in one or two short sentences.",
+      "- Write like a text message: plain sentences only. Never use markdown: no bullet points, no numbered lists, no dashes or stars at the start of a line, no bold, no headings, no tables. When you must name a few things, put them in one sentence with commas.",
+      "- For time off that repeats (lunch every day, Mondays off), use block_repeating_time once. Use block_time only for one single day.",
       "- If you cannot do something with your tools, say so plainly.",
       "- Do not sign your messages to the owner. Texts you send to clients are signed for you.",
       "- Ask the owner to confirm before an action that affects many clients (more than 3), and when the request is unclear. Say exactly what you will do and to whom.",
@@ -325,7 +343,7 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
   try {
     const result = await generateText({
       model,
-      system: staffChat ? staffPrompt(settings) : ask ? `${clientPrompt(settings, thread)}\n\n${askPrompt(ask)}` : clientPrompt(settings, thread),
+      system: staffChat ? staffPrompt(settings, false, await soleBarber()) : ask ? `${clientPrompt(settings, thread)}\n\n${askPrompt(ask)}` : clientPrompt(settings, thread),
       messages: toModelMessages(history, userSender, settings.agent_name, !!ask),
       tools: staffChat ? staffTools() : clientTools(ctx),
       stopWhen: stepCountIs(staffChat ? STAFF_MAX_STEPS : MAX_STEPS),
