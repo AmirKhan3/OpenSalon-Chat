@@ -7,7 +7,7 @@ import { clientIp } from "./auth.js";
 import { chatLimit } from "./ratelimit.js";
 import { parseWidgets } from "./widgets.js";
 import {
-  addMessage, allMessages, assistantThread, createWebThread, getThread, markRead, MAX_MESSAGE,
+  addMessage, allMessages, assistantThread, assistantThreadById, createAssistantThread, createWebThread, getThread, markRead, MAX_MESSAGE,
   messagesForClient, setMode, threadByToken, type Message, type Thread,
 } from "./chatstore.js";
 
@@ -170,6 +170,72 @@ async function assistantView() {
   };
 }
 
+// ── The barber's chats with the assistant: many, each about one thing ──
+
+const AssistantThreadSchema = z.object({
+  id: z.number(), title: z.string(), preview: z.string(), last_message_at: z.string().nullable(),
+  thinking: z.boolean().openapi({ description: "The assistant is writing an answer in this chat." }),
+  unread: z.boolean().openapi({ description: "The assistant answered and the barber has not opened the chat yet." }),
+}).openapi("AssistantThread");
+
+const AssistantThreadsSchema = z.object({
+  agent_name: z.string(), configured: z.boolean(), threads: z.array(AssistantThreadSchema),
+}).openapi("AssistantThreads");
+
+const AssistantThreadDetailSchema = AssistantSchema.extend({ id: z.number(), title: z.string() }).openapi("AssistantThreadDetail");
+
+const assistantThreadsRoute = createRoute({
+  method: "get", path: "/api/assistant/threads", tags: ["Assistant"], summary: "The barber's chats with the assistant, newest first.",
+  responses: { 200: { description: "Chats", ...json(AssistantThreadsSchema) } },
+});
+
+const assistantNewThreadRoute = createRoute({
+  method: "post", path: "/api/assistant/threads", tags: ["Assistant"],
+  summary: "Start a new chat with the assistant. The answer arrives a moment later.",
+  request: { body: json(z.object({ body: Body })) },
+  responses: { 200: { description: "The new chat", ...json(AssistantThreadDetailSchema) }, 400: errors[400] },
+});
+
+const assistantThreadRoute = createRoute({
+  method: "get", path: "/api/assistant/threads/{id}", tags: ["Assistant"], summary: "One chat with the assistant. Opening it marks it as read.",
+  request: { params: IdParam },
+  responses: { 200: { description: "Chat", ...json(AssistantThreadDetailSchema) }, 404: errors[404] },
+});
+
+const assistantThreadSendRoute = createRoute({
+  method: "post", path: "/api/assistant/threads/{id}/messages", tags: ["Assistant"], summary: "Write in one chat with the assistant.",
+  request: { params: IdParam, body: json(z.object({ body: Body })) },
+  responses: { 200: { description: "Chat", ...json(AssistantThreadDetailSchema) }, 400: errors[400], 404: errors[404] },
+});
+
+/** How long a question may wait before the list stops showing the typing dots. */
+const THINKING_SECONDS = 120;
+
+/**
+ * True while the assistant works on this chat. The run may be in another copy of
+ * the server, so a fresh question with no answer yet also counts.
+ */
+function isThinking(threadId: number, lastSender: string | null | undefined, lastAt: string | null | undefined): boolean {
+  if (isAgentRunning(threadId)) return true;
+  if (lastSender !== "staff" || !lastAt || !agentConfigured()) return false;
+  const age = (Date.now() - Date.parse(`${lastAt.replace(" ", "T")}Z`)) / 1000;
+  return age >= 0 && age < THINKING_SECONDS;
+}
+
+/** The first chat was called "Assistant" before there were many. */
+const threadTitle = (t: Thread) => (!t.display_name || t.display_name === "Assistant" ? "Earlier chat" : t.display_name);
+
+async function assistantThreadView(thread: Thread) {
+  const settings = await getSettings();
+  const messages = await allMessages(thread.id);
+  const last = messages[messages.length - 1];
+  return {
+    id: thread.id, title: threadTitle(thread),
+    agent_name: settings.agent_name, configured: agentConfigured(), thinking: isThinking(thread.id, last?.sender, last?.created_at),
+    messages: messages.map((m) => ({ ...view(m), widgets: m.sender === "agent" ? parseWidgets(m.widgets) : [] })),
+  };
+}
+
 export function registerChatRoutes(app: OpenAPIHono): void {
   // ── Public ──
   app.openapi(publicSendRoute, async (c) => {
@@ -256,5 +322,51 @@ export function registerChatRoutes(app: OpenAPIHono): void {
     await addMessage(thread.id, "staff", c.req.valid("json").body);
     kickAgent(thread.id, publicBaseUrl(c.req.url));
     return c.json(await assistantView(), 200);
+  });
+
+  app.openapi(assistantThreadsRoute, async (c) => {
+    const rows = await query<Thread & { preview: string | null; last_sender: string | null; last_at: string | null }>(
+      `SELECT t.*, ${PREVIEW},
+         (SELECT m.sender FROM chat_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_sender,
+         (SELECT m.created_at FROM chat_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_at
+       FROM chat_threads t WHERE t.kind = 'assistant' AND t.last_message_at IS NOT NULL
+       ORDER BY t.last_message_at DESC, t.id DESC LIMIT 200`,
+    );
+    const settings = await getSettings();
+    return c.json({
+      agent_name: settings.agent_name, configured: agentConfigured(),
+      threads: rows.map((t) => {
+        const thinking = isThinking(t.id, t.last_sender, t.last_at);
+        return {
+          id: t.id, title: threadTitle(t), preview: (t.preview ?? "").slice(0, 140), last_message_at: t.last_message_at,
+          // The dots and the dot badge never show together.
+          thinking, unread: !thinking && t.staff_unread > 0,
+        };
+      }),
+    }, 200);
+  });
+
+  app.openapi(assistantNewThreadRoute, async (c) => {
+    const { body } = c.req.valid("json");
+    const thread = await createAssistantThread(body);
+    await addMessage(thread.id, "staff", body);
+    kickAgent(thread.id, publicBaseUrl(c.req.url));
+    return c.json(await assistantThreadView(thread), 200);
+  });
+
+  app.openapi(assistantThreadRoute, async (c) => {
+    const thread = await assistantThreadById(c.req.valid("param").id);
+    if (!thread) return c.json({ error: "Chat not found." }, 404);
+    await markRead(thread.id);
+    return c.json(await assistantThreadView(thread), 200);
+  });
+
+  app.openapi(assistantThreadSendRoute, async (c) => {
+    const thread = await assistantThreadById(c.req.valid("param").id);
+    if (!thread) return c.json({ error: "Chat not found." }, 404);
+    await addMessage(thread.id, "staff", c.req.valid("json").body);
+    await markRead(thread.id);
+    kickAgent(thread.id, publicBaseUrl(c.req.url));
+    return c.json(await assistantThreadView(thread), 200);
   });
 }

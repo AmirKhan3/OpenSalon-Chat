@@ -4,7 +4,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { getSettings, type ShopSettings } from "./settings.js";
 import { addDays, shopNow, weekdayOf } from "./shoptime.js";
 import { money, publicPrepayPolicy } from "./prepay.js";
-import { addMessage, assistantThread, getThread, handToBarber, lastStaffMessage, messagesForAgent, setMode, type Message, type Thread } from "./chatstore.js";
+import { addMessage, assistantThreadTitled, getThread, handToBarber, lastStaffMessage, messagesForAgent, setMode, type Message, type Thread } from "./chatstore.js";
 import { clientTools, DAYS, type ClientContext } from "./clienttools.js";
 import { MAX_TEXTS_PER_REQUEST, MAX_TEXTS_PER_RUN, staffTools } from "./stafftools.js";
 import { keepAlive } from "./background.js";
@@ -425,10 +425,11 @@ function cardsOf(steps: readonly { toolResults?: readonly unknown[] }[]): string
 
 /**
  * Run a task for an automation with the staff tools. Posts a short report in
- * the owner's assistant chat. Never throws.
+ * the owner's assistant chats, in the chat of that automation. Never throws.
  */
 export async function runStaffTask(name: string, instructions: string): Promise<{ ok: boolean; text: string }> {
-  const thread = await assistantThread();
+  // Each automation keeps its reports in a chat of its own.
+  const thread = await assistantThreadTitled(`Automation: ${name}`);
   const model = resolveModel();
   if (!model) return { ok: false, text: "The assistant is not set up." };
   const settings = await getSettings();

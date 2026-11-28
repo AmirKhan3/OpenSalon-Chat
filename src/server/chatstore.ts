@@ -49,17 +49,39 @@ export async function createWebThread(): Promise<Thread> {
   return (await getThread(Number(created.lastInsertRowid)))!;
 }
 
-/** The barber's private chat with the assistant. There is one. */
+/** The barber's first private chat with the assistant. It is made when there is none. */
 export async function assistantThread(): Promise<Thread> {
   const found = await get<Thread>("SELECT * FROM chat_threads WHERE kind = 'assistant' ORDER BY id LIMIT 1");
   if (found) return found;
-  const created = await run("INSERT INTO chat_threads (kind, channel, display_name) VALUES ('assistant', 'web', 'Assistant')");
+  return createAssistantThread("Assistant");
+}
+
+/** The longest title of a private chat. */
+export const MAX_TITLE = 80;
+
+/** A new private chat between the barber and the assistant. The barber has many. */
+export async function createAssistantThread(title: string): Promise<Thread> {
+  const name = title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE) || "New chat";
+  const created = await run("INSERT INTO chat_threads (kind, channel, display_name) VALUES ('assistant', 'web', ?)", [name]);
   return (await getThread(Number(created.lastInsertRowid)))!;
+}
+
+/** One of the barber's private chats, by id. Never a client chat. */
+export async function assistantThreadById(id: number): Promise<Thread | null> {
+  return (await get<Thread>("SELECT * FROM chat_threads WHERE id = ? AND kind = 'assistant'", [id])) ?? null;
+}
+
+/** The private chat with this exact title: the newest one, or a new one. Automations report here, one chat each. */
+export async function assistantThreadTitled(title: string): Promise<Thread> {
+  const name = title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE) || "New chat";
+  const found = await get<Thread>("SELECT * FROM chat_threads WHERE kind = 'assistant' AND display_name = ? ORDER BY id DESC LIMIT 1", [name]);
+  return found ?? createAssistantThread(name);
 }
 
 /**
  * Save a message. Every message goes through here.
- * A message from the client counts as unread for staff.
+ * A message from the client counts as unread for staff. So does an answer
+ * in the barber's private chat, until the barber opens that chat.
  *
  * In a text (SMS) thread, a message to the client is also sent as a text, and
  * the result is saved on it: "sent" or "failed: <reason>". Notes are never sent.
@@ -71,7 +93,11 @@ export async function addMessage(threadId: number, sender: Sender, body: string,
     "INSERT INTO chat_messages (thread_id, sender, body, provider_ref, widgets) VALUES (?, ?, ?, ?, ?) RETURNING *", [threadId, sender, text, providerRef, widgets],
   );
   await run(
-    `UPDATE chat_threads SET last_message_at = utc_now(), updated_at = utc_now()${sender === "client" ? ", staff_unread = staff_unread + 1" : ""} WHERE id = ?`,
+    `UPDATE chat_threads SET last_message_at = utc_now(), updated_at = utc_now()${
+      sender === "client" ? ", staff_unread = staff_unread + 1"
+        : sender === "agent" || sender === "system" ? ", staff_unread = staff_unread + CASE WHEN kind = 'assistant' THEN 1 ELSE 0 END"
+          : ""
+    } WHERE id = ?`,
     [threadId],
   );
   const message = rows[0];

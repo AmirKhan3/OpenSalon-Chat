@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ArrowUpIcon, ChatBubbleLeftRightIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { ArrowUpIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { cn } from "@/lib/utils";
 import { boldParts, startsNewMoment } from "@/lib/phone-nav";
@@ -8,13 +8,159 @@ import { ChatWidgets } from "./chat-widgets";
 import { chatTime, type ChatMessage } from "./inbox";
 import { TollyInput } from "./tolly-input";
 
-interface AssistantChat { agent_name: string; configured: boolean; thinking: boolean; messages: (ChatMessage & { widgets?: Widget[] })[] }
+interface AssistantChat { id: number; title: string; agent_name: string; configured: boolean; thinking: boolean; messages: (ChatMessage & { widgets?: Widget[] })[] }
+interface ChatRow { id: number; title: string; preview: string; last_message_at: string | null; thinking: boolean; unread: boolean }
+interface ChatList { agent_name: string; configured: boolean; threads: ChatRow[] }
 
 const IDEAS = [
   "Add a new service","What do I have tomorrow?", "Who is my first client today?", "What times are open on Friday for a haircut?"];
 
-/** The barber's private chat with the assistant. Clients never see it. `onBook` opens the booking form. */
-export function AssistantPage({ onBook }: { onBook?: () => void }) {
+/**
+ * The barber's private chats with the assistant. Clients never see them.
+ * With no `id` this is the list of chats: a message written here starts a new chat and stays on the list.
+ * With an `id` it is that chat. `onBook` opens the booking form.
+ */
+export function AssistantPage({ id, navigate, onBook }: { id?: string | null; navigate: (to: string) => void; onBook?: () => void }) {
+  if (id) return <ThreadChat key={id} id={id} onBack={() => navigate("/assistant")} onBook={onBook} />;
+  return <ThreadList onOpen={(thread) => navigate(`/assistant/${thread}`)} onBook={onBook} />;
+}
+
+function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?: () => void }) {
+  const [list, setList] = useState<ChatList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  const read = async () => {
+    try {
+      const next = await api<ChatList>("GET", "/api/assistant/threads");
+      if (alive.current) { setList(next); setError(null); }
+    } catch (err) {
+      if (alive.current) setError(err instanceof Error ? err.message : "Could not load your chats.");
+    }
+  };
+
+  const working = list?.threads.some((t) => t.thinking) ?? false;
+  useEffect(() => {
+    read();
+    // Look often while the assistant works, rarely when it is idle.
+    const timer = window.setInterval(read, working ? 1500 : 10000);
+    return () => window.clearInterval(timer);
+  }, [working]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A message written on the list starts a new chat. The list stays open and the new chat shows on top.
+  const send = async (text: string) => {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      await api("POST", "/api/assistant/threads", { body });
+      await read();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send. Try again.");
+      throw err;
+    } finally {
+      if (alive.current) setSending(false);
+    }
+  };
+
+  const name = list?.agent_name ?? "Assistant";
+  const threads = list?.threads ?? [];
+
+  return (
+    <div className="relative mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col">
+      <header className="hidden px-4 pb-2 pt-6 md:block">
+        <h1 className="flex items-center gap-2 text-[1.65rem] font-medium leading-tight tracking-tight"><ChatBubbleLeftRightIcon className="h-6 w-6" aria-hidden="true" /> {name}</h1>
+        <p className="text-sm text-muted-foreground">Your private assistant. Clients never see these chats.</p>
+      </header>
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-24 items-start justify-between gap-3 bg-gradient-to-b from-background via-background/90 to-transparent px-4 pt-2 md:hidden">
+        <h1 className="flex min-h-11 min-w-0 items-center gap-2.5">
+          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-primary to-primary-strong text-base font-medium text-primary-foreground" aria-hidden="true">
+            {name.trim().charAt(0).toUpperCase() || "A"}
+          </span>
+          <span className="block truncate text-[1.35rem] font-medium leading-tight tracking-tight">{name}</span>
+        </h1>
+        {onBook && (
+          <button
+            type="button" onClick={onBook} aria-label="New booking" title="New booking"
+            className="pointer-events-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <PlusIcon className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3 pt-16 md:pb-4 md:pt-4">
+        {list && !list.configured && (
+          <p className="mb-3 rounded-[1.25rem] border border-hairline bg-card px-4 py-3 text-sm shadow-soft">
+            {name} is off right now. Ask the person who set up your app to turn it on.
+          </p>
+        )}
+
+        {list && threads.length === 0 && (
+          <div className="pt-4">
+            <p className="text-2xl font-medium tracking-tight">What do you need?</p>
+            <p className="mt-1 text-sm text-muted-foreground">Ask about your schedule or open times. Each question starts its own chat.</p>
+            <ul className="mt-5 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+              {IDEAS.map((idea) => (
+                <li key={idea}>
+                  <button type="button" disabled={sending} onClick={() => { send(idea).catch(() => {}); }} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-primary active:bg-muted disabled:opacity-50">
+                    {idea}
+                    <ArrowUpIcon className="h-4 w-4 flex-shrink-0 opacity-60" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {threads.length > 0 && (
+          <ul aria-label="Chats" className="divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+            {threads.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button" onClick={() => onOpen(t.id)}
+                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:hover:bg-accent/50"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className={cn("truncate text-base", t.unread ? "font-semibold" : "font-medium")}>{t.title}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">{chatTime(t.last_message_at)}</span>
+                    </span>
+                    {t.thinking ? (
+                      <span className="flex h-5 items-center" role="status">
+                        <span className="sr-only">{name} is working...</span>
+                        <span className="typing-dots flex items-center gap-1" aria-hidden="true"><i /><i /><i /></span>
+                      </span>
+                    ) : (
+                      <span className={cn("block truncate text-sm", t.unread ? "text-foreground" : "text-muted-foreground")}>{t.preview || " "}</span>
+                    )}
+                  </span>
+                  {t.unread && (
+                    <span className="flex-shrink-0">
+                      <span className="block h-2.5 w-2.5 rounded-full bg-primary" aria-hidden="true" />
+                      <span className="sr-only">New answer</span>
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
+      <TollyInput id="assistant-message" name={name} onSend={send} className="mx-3 md:mb-4" />
+    </div>
+  );
+}
+
+/** One chat with the assistant. Opening it marks it as read. */
+function ThreadChat({ id, onBack, onBook }: { id: string; onBack: () => void; onBook?: () => void }) {
+  const path = `/api/assistant/threads/${encodeURIComponent(id)}`;
   const [chat, setChat] = useState<AssistantChat | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -25,7 +171,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
     let stop = false;
     const read = async () => {
       try {
-        const next = await api<AssistantChat>("GET", "/api/assistant");
+        const next = await api<AssistantChat>("GET", path);
         if (!stop) { setChat(next); setError(null); }
       } catch (err) {
         if (!stop) setError(err instanceof Error ? err.message : "Could not load the chat.");
@@ -35,7 +181,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
     // Look often while the assistant works, rarely when it is idle.
     const timer = window.setInterval(read, thinking ? 1500 : 10000);
     return () => { stop = true; window.clearInterval(timer); };
-  }, [thinking]);
+  }, [thinking, path]);
 
   const count = chat?.messages.length ?? 0;
   // Move only the message list to its end. Never scroll the page itself.
@@ -50,7 +196,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
     setSending(true);
     setError(null);
     try {
-      setChat(await api<AssistantChat>("POST", "/api/assistant/messages", { body }));
+      setChat(await api<AssistantChat>("POST", `${path}/messages`, { body }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send. Try again.");
       throw err;
@@ -60,6 +206,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
   };
 
   const name = chat?.agent_name ?? "Assistant";
+  const title = chat?.title ?? "";
   const messages = chat?.messages ?? [];
   // The time shows above a message only when the chat starts or picks up again after a gap.
   const spoken = messages.filter((m) => m.sender !== "system");
@@ -68,22 +215,27 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
     <div className="relative mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col">
       {/* Wide screens: a plain header. */}
       <header className="hidden px-4 pb-2 pt-6 md:block">
-        <h1 className="flex items-center gap-2 text-[1.65rem] font-medium leading-tight tracking-tight"><ChatBubbleLeftRightIcon className="h-6 w-6" aria-hidden="true" /> {name}</h1>
-        <p className="text-sm text-muted-foreground">Your private assistant. Clients never see this chat.</p>
+        <button type="button" onClick={onBack} className="-ml-1 mb-1 flex min-h-9 items-center gap-1 rounded-md pr-2 text-sm text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" /> All chats
+        </button>
+        <h1 className="truncate text-[1.65rem] font-medium leading-tight tracking-tight">{title || name}</h1>
+        <p className="text-sm text-muted-foreground">Your private chat with {name}. Clients never see it.</p>
       </header>
 
       {/* Phones: the name floats over the chat, and the chat scrolls under it. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-24 items-start justify-between gap-3 bg-gradient-to-b from-background via-background/90 to-transparent px-4 pt-2 md:hidden">
-        <h1 className="flex min-h-11 min-w-0 items-center gap-2.5">
-          <span className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-primary to-primary-strong text-base font-medium text-primary-foreground" aria-hidden="true">
-            {name.trim().charAt(0).toUpperCase() || "A"}
-            {thinking && <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 animate-pulse motion-reduce:animate-none rounded-full border-2 border-background bg-success" />}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[1.35rem] font-medium leading-tight tracking-tight">{name}</span>
-            {thinking && <span className="block text-xs font-normal leading-tight text-muted-foreground">Working...</span>}
-          </span>
-        </h1>
+        <div className="flex min-h-11 min-w-0 items-center gap-2">
+          <button
+            type="button" onClick={onBack} aria-label="All chats" title="All chats"
+            className="pointer-events-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <h1 className="min-w-0">
+            <span className="block truncate text-lg font-medium leading-tight tracking-tight">{title || name}</span>
+            <span className="block truncate text-xs font-normal leading-tight text-muted-foreground">{thinking ? `${name} is working...` : name}</span>
+          </h1>
+        </div>
         {onBook && (
           <button
             type="button"
@@ -100,27 +252,14 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
       <div ref={list} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 pt-16 md:pb-4 md:pt-4" aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
 
+        {!chat && error && (
+          <button type="button" onClick={onBack} className="min-h-11 text-primary">Back to all chats</button>
+        )}
+
         {chat && !chat.configured && (
           <p className="rounded-[1.25rem] border border-hairline bg-card px-4 py-3 text-sm shadow-soft">
             {name} is off right now. Ask the person who set up your app to turn it on.
           </p>
-        )}
-
-        {chat && messages.length === 0 && (
-          <div className="pt-4">
-            <p className="text-2xl font-medium tracking-tight">What do you need?</p>
-            <p className="mt-1 text-sm text-muted-foreground">Ask about your schedule or open times.</p>
-            <ul className="mt-5 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
-              {IDEAS.map((idea) => (
-                <li key={idea}>
-                  <button type="button" disabled={sending} onClick={() => { send(idea).catch(() => {}); }} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-primary active:bg-muted disabled:opacity-50">
-                    {idea}
-                    <ArrowUpIcon className="h-4 w-4 flex-shrink-0 opacity-60" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
         )}
 
         {messages.map((m) => {
@@ -153,7 +292,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
       </div>
 
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-      <TollyInput id="assistant-message" name={name} onSend={send} className="mx-3 md:mb-4" />
+      {(chat || !error) && <TollyInput id="assistant-message" name={name} onSend={send} className="mx-3 md:mb-4" />}
     </div>
   );
 }

@@ -297,7 +297,7 @@ function Editor({ initial, placeholders, assistantReady, staff, services, onClos
 
   const runNow = () => act(async () => {
     await api("POST", `/api/automations/${d.id}/run`);
-    setNote("Started. The report will show in your assistant chat.");
+    setNote("Started. The report will show in its own chat on the Assistant tab.");
     setTimeout(() => { loadRuns(); onChanged(); }, 4000);
   });
 
@@ -394,7 +394,7 @@ function Editor({ initial, placeholders, assistantReady, staff, services, onClos
             ) : (
               <div className="space-y-2">
                 <Textarea aria-label="Task for the assistant" rows={4} value={d.instructions} placeholder="Tell me who has not confirmed for tomorrow." onInput={(e) => set({ instructions: val(e) })} />
-                <p className="text-xs text-muted-foreground">The assistant does the task and posts a short report in your assistant chat.</p>
+                <p className="text-xs text-muted-foreground">The assistant does the task and posts a short report in its own chat on the Assistant tab.</p>
                 {!assistantReady && <p className="text-xs text-destructive">The assistant is off: no AI key is set.</p>}
                 {d.id !== null && (
                   <Button type="button" variant="outline" size="sm" disabled={busy || !assistantReady} onClick={runNow}>Run now</Button>

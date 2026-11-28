@@ -126,12 +126,15 @@ export function blockRuleProblem(rule: NewBlockRule): string | null {
   return null;
 }
 
-/** A saved repeating block with the same barber, days, times and last day, if there is one. */
+/**
+ * A saved repeating block with the same barber, days, times and last day that
+ * already covers the first day of the new one, if there is one.
+ */
 export async function sameBlockRule(rule: NewBlockRule): Promise<BlockRule | null> {
   const days = parseWeekdays(rule.weekdays.join(",")).join(",");
   return (await listBlockRules(rule.staff_id)).find((r) =>
     r.start_time === rule.start_time && r.end_time === rule.end_time && r.weekdays.join(",") === days &&
-    (r.end_date || null) === (rule.end_date || null)) ?? null;
+    (r.end_date || null) === (rule.end_date || null) && r.start_date <= rule.start_date) ?? null;
 }
 
 /** Saves a repeating block. Check it with blockRuleProblem first. */

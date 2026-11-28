@@ -159,6 +159,10 @@ test("the API adds, lists, opens one day of, and removes a repeating block", asy
   assert.equal(again.status, 400);
   assert.match(again.body.error, /already saved/);
   assert.equal((await call("GET", "/api/block-rules")).body.rules.length, 1);
+  // The same break from an earlier first day is a new one: the saved one does not cover those days.
+  const earlier = await call("POST", "/api/block-rules", lunch({ start_date: "2020-01-06" }));
+  assert.equal(earlier.status, 201, JSON.stringify(earlier.body));
+  assert.equal((await call("DELETE", `/api/block-rules/${earlier.body.id}`)).status, 200);
   assert.equal((await call("POST", "/api/block-rules", lunch({ weekdays: [] }))).status, 400);
   assert.equal((await call("POST", "/api/block-rules", lunch({ staff_id: 99 }))).status, 400);
   assert.equal((await call("POST", "/api/block-rules", lunch({ end_time: "11:00" }))).status, 400);

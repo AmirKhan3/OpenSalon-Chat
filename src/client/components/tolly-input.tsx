@@ -51,16 +51,16 @@ export function TollyInput({ id, name, onSend, className }: { id: string; name: 
 }
 
 /**
- * The assistant's input on the other screens. Sending a message opens the
- * assistant chat, where the answer shows.
+ * The assistant's input on the other screens. Sending a message starts a new
+ * chat with the assistant and opens it, where the answer shows.
  */
-export function TollyBar({ onSent }: { onSent: () => void }) {
+export function TollyBar({ onSent }: { onSent: (threadId: number) => void }) {
   const [name, setName] = useState("Tolly");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let stop = false;
-    api<{ agent_name: string }>("GET", "/api/assistant")
+    api<{ agent_name: string }>("GET", "/api/assistant/threads")
       .then((chat) => { if (!stop && chat.agent_name) setName(chat.agent_name); })
       .catch(() => { /* Keep the default name. */ });
     return () => { stop = true; };
@@ -68,13 +68,14 @@ export function TollyBar({ onSent }: { onSent: () => void }) {
 
   const send = async (body: string) => {
     setError(null);
+    let thread: { id: number };
     try {
-      await api("POST", "/api/assistant/messages", { body });
+      thread = await api<{ id: number }>("POST", "/api/assistant/threads", { body });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send. Try again.");
       throw err;
     }
-    onSent();
+    onSent(thread.id);
   };
 
   return (

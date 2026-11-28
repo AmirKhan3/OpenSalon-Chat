@@ -345,7 +345,7 @@ test("PRIVACY: login is rate limited, and a locked-out caller gets no staff data
   const login = (password: string) => call("POST", "/api/auth/login", { password });
   for (let i = 0; i < auth.MAX_LOGIN_TRIES; i++) assert.equal((await login(`guess-${i}`)).status, 401);
   assert.equal((await login("correct horse")).status, 429);
-  for (const path of ["/api/clients", "/api/appointments", "/api/chat/threads", "/api/assistant", "/api/reports/income?start=2026-01-01&end=2026-12-31"]) {
+  for (const path of ["/api/clients", "/api/appointments", "/api/chat/threads", "/api/assistant", "/api/assistant/threads", "/api/assistant/threads/1", "/api/reports/income?start=2026-01-01&end=2026-12-31"]) {
     const r = await call("GET", path);
     assert.equal(r.status, 401, path);
     assert.ok(!r.text.includes("Jamie"), path);
@@ -471,6 +471,9 @@ test("PRIVACY: with a staff password set, the inbox, notes and assistant chat ne
   for (const [method, path, body] of [
     ["GET", "/api/chat/threads"], ["GET", "/api/chat/threads/1"], ["GET", "/api/assistant"],
     ["POST", "/api/assistant/messages", { body: "Show today's schedule" }],
+    ["GET", "/api/assistant/threads"], ["GET", "/api/assistant/threads/1"],
+    ["POST", "/api/assistant/threads", { body: "Show today's schedule" }],
+    ["POST", "/api/assistant/threads/1/messages", { body: "Show today's schedule" }],
     ["POST", "/api/chat/threads/1/messages", { body: "hi" }],
     ["GET", "/api/clients"], ["GET", "/api/appointments"],
   ] as [string, string, object?][]) {

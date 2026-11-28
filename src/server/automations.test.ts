@@ -604,7 +604,12 @@ test("an assistant task runs at its time and reports in the owner's chat", async
   assert.equal(seen.calls, 2);
   assert.match(seen.prompts[0], /Tell me how many visits are on the schedule today\./);
   assert.match(seen.prompts[0], /You must not create, change or delete automations in this run\./);
-  const chat = await call("GET", "/api/assistant");
+  // The report is in a chat of its own, with a dot until the barber opens it.
+  const chats = (await call("GET", "/api/assistant/threads")).body.threads;
+  assert.equal(chats.length, 1);
+  assert.equal(chats[0].title, "Automation: Evening summary");
+  assert.equal(chats[0].unread, true);
+  const chat = await call("GET", `/api/assistant/threads/${chats[0].id}`);
   assert.equal(chat.body.messages.length, 1);
   assert.equal(chat.body.messages[0].body, 'Automation "Evening summary": One visit today: Jamie at 2:00 PM.');
   const runs = await runsOf(routine.id);

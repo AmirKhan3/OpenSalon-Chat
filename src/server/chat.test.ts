@@ -561,6 +561,78 @@ test("the barber's assistant chat is private and unsigned", async () => {
   assert.match(off.messages.at(-1).body, /no AI key/);
 });
 
+test("each question to the assistant starts a chat of its own", async () => {
+  // The first chat, from before there were many, is kept and listed.
+  script(["Old answer."]);
+  await call("POST", "/api/assistant/messages", { body: "An old question" });
+  await agent.agentIdle();
+
+  script(["You made $120 today."], 200);
+  const made = await call("POST", "/api/assistant/threads", { body: "  How much did I\nmake today?  " });
+  assert.equal(made.status, 200);
+  assert.equal(made.body.title, "How much did I make today?");
+  assert.deepEqual(made.body.messages.map((m: any) => m.sender), ["staff"]);
+  assert.equal(made.body.thinking, true);
+
+  // While the assistant works, the row shows the typing dots and no dot badge.
+  let list = (await call("GET", "/api/assistant/threads")).body;
+  assert.deepEqual(list.threads.map((t: any) => t.title), ["How much did I make today?", "Earlier chat"]);
+  assert.equal(list.threads[0].id, made.body.id);
+  assert.equal(list.threads[0].thinking, true);
+  assert.equal(list.threads[0].unread, false);
+  assert.equal(list.threads[1].thinking, false);
+
+  await agent.agentIdle();
+  // The answer is in: the dots go, the dot badge shows.
+  list = (await call("GET", "/api/assistant/threads")).body;
+  assert.equal(list.threads[0].thinking, false);
+  assert.equal(list.threads[0].unread, true);
+  assert.equal(list.threads[0].preview, "You made $120 today.");
+
+  // Opening the chat clears the dot. Each chat has only its own messages.
+  const open = (await call("GET", `/api/assistant/threads/${made.body.id}`)).body;
+  assert.deepEqual(open.messages.map((m: any) => m.body), ["How much did I\nmake today?", "You made $120 today."]);
+  assert.equal((await call("GET", "/api/assistant/threads")).body.threads[0].unread, false);
+  const old = (await call("GET", `/api/assistant/threads/${list.threads[1].id}`)).body;
+  assert.deepEqual(old.messages.map((m: any) => m.body), ["An old question", "Old answer."]);
+
+  // A second question in the same chat stays in it, and the assistant reads the chat so far.
+  const seen = script(["More than yesterday."]);
+  const more = await call("POST", `/api/assistant/threads/${made.body.id}/messages`, { body: "Is that good?" });
+  assert.equal(more.status, 200);
+  await agent.agentIdle();
+  assert.match(seen.prompts[0], /You made \$120 today\./);
+  assert.doesNotMatch(seen.prompts[0], /An old question/);
+  assert.equal((await call("GET", `/api/assistant/threads/${made.body.id}`)).body.messages.length, 4);
+  assert.equal((await call("GET", "/api/assistant/threads")).body.threads.length, 2);
+
+  // A long first message makes a short title.
+  script(["Ok."]);
+  const long = await call("POST", "/api/assistant/threads", { body: "x".repeat(300) });
+  await agent.agentIdle();
+  assert.equal(long.body.title.length, 80);
+
+  assert.equal((await call("POST", "/api/assistant/threads", { body: "  " })).status, 400);
+  assert.equal((await call("GET", "/api/assistant/threads/999")).status, 404);
+  assert.equal((await call("POST", "/api/assistant/threads/999/messages", { body: "Hi" })).status, 404);
+});
+
+test("the assistant's chats never open a client chat, and the inbox never shows them", async () => {
+  script(["Hi!"]);
+  await say("Hello");
+  const clientChat = (await inbox()).threads[0].id;
+  assert.equal((await call("GET", `/api/assistant/threads/${clientChat}`)).status, 404);
+  assert.equal((await call("POST", `/api/assistant/threads/${clientChat}/messages`, { body: "Hi" })).status, 404);
+  script(["Sure."]);
+  const mine = await call("POST", "/api/assistant/threads", { body: "A private question" });
+  await agent.agentIdle();
+  assert.equal((await inbox()).threads.length, 1);
+  assert.equal((await call("GET", `/api/chat/threads/${mine.body.id}`)).status, 404);
+  assert.deepEqual((await call("GET", "/api/assistant/threads")).body.threads.map((t: any) => t.title), ["A private question"]);
+  // Reading a client chat still does not count an answer to the client as unread.
+  assert.equal((await inbox()).threads[0].staff_unread, 1);
+});
+
 test("cards are only for the barber's assistant chat, never for a client chat", async () => {
   script([{ tool: "check_availability", input: { date: TUE, service_ids: [1] } }, "We have 9:00 AM open."]);
   const token = await say("What is open on Tuesday?");
@@ -591,6 +663,10 @@ test("the inbox and the assistant need a staff login; the web chat does not", as
   assert.equal((await call("GET", "/api/chat/threads")).status, 401);
   assert.equal((await call("GET", "/api/assistant")).status, 401);
   assert.equal((await call("POST", "/api/assistant/messages", { body: "Hi" })).status, 401);
+  assert.equal((await call("GET", "/api/assistant/threads")).status, 401);
+  assert.equal((await call("POST", "/api/assistant/threads", { body: "Hi" })).status, 401);
+  assert.equal((await call("GET", "/api/assistant/threads/1")).status, 401);
+  assert.equal((await call("POST", "/api/assistant/threads/1/messages", { body: "Hi" })).status, 401);
   assert.equal((await call("POST", "/api/chat/threads/1/messages", { body: "Hi" })).status, 401);
   const r = await call("POST", "/api/public/chat/messages", { message: "Hi" });
   assert.equal(r.status, 200);
