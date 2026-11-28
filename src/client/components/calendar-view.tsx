@@ -356,6 +356,20 @@ export function CalendarView() {
     setGhost(ghostAt(d, lastPointer.current.x, lastPointer.current.y));
   };
 
+  // Phones: the header floats over the grid as glass. The grid needs to know how tall it is.
+  const headBox = useRef<HTMLDivElement>(null);
+  const [headHeight, setHeadHeight] = useState(0);
+  useEffect(() => {
+    const el = headBox.current;
+    if (!el) return;
+    const measure = () => setHeadHeight(el.offsetHeight);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, []);
+
   /** How far to scroll on each tick while the pointer is held near the top or bottom edge. */
   const edgeStep = (d: Drag): number => {
     const box = scroller.current;
@@ -363,7 +377,7 @@ export function CalendarView() {
     const rect = box.getBoundingClientRect();
     const y = lastPointer.current.y;
     const bottom = Math.min(rect.bottom, window.innerHeight - (d.touch ? 96 : 0)) - 48;
-    return y > bottom ? 10 : y < rect.top + 80 ? -10 : 0;
+    return y > bottom ? 10 : y < rect.top + 80 + (showBlockForm ? 0 : headHeight) ? -10 : 0;
   };
 
   const failed = (err: unknown) => setError(err instanceof Error ? err.message : "That did not work. Try again.");
@@ -566,12 +580,15 @@ export function CalendarView() {
     );
   };
 
+  // The grid starts behind the header, so bookings blur as they scroll under it.
+  const UNDER_HEAD = showBlockForm ? "" : "-mt-[var(--cal-head)] pt-[var(--cal-head)]";
+
   return (
-    <div className="flex h-full min-w-0 flex-col md:gap-4 md:p-6">
+    <div className="flex h-full min-w-0 flex-col md:gap-4 md:p-6" style={{ "--cal-head": `${headHeight}px` }}>
       <p className="sr-only" aria-live="polite" aria-atomic="true">{shownLabel}</p>
 
       {/* Phones: the month, a jump to today, and a week to tap through. */}
-      <div className="shrink-0 border-b border-border/70 md:hidden">
+      <div ref={headBox} className="glass-head relative z-50 shrink-0 md:hidden">
         <div className="flex items-center gap-1 px-2 pt-2">
           <h1 className="min-w-0 flex-1">
             <button
@@ -789,7 +806,7 @@ export function CalendarView() {
       )}
 
       {calendarView === "schedule" ? (
-      <div ref={scroller} className="isolate min-h-0 min-w-0 flex-1 overflow-y-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft" role="region" aria-label="Schedule" tabIndex={0}>
+      <div ref={scroller} className={cn(UNDER_HEAD, "isolate min-h-0 min-w-0 flex-1 overflow-y-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0}>
         {agenda.length === 0 ? (
           <p className="px-4 py-12 text-center text-muted-foreground">
             {isToday ? `No bookings in the next ${SCHEDULE_DAYS} days.` : `No bookings in these ${SCHEDULE_DAYS} days.`}
@@ -861,10 +878,10 @@ export function CalendarView() {
         )}
       </div>
       ) : (
-      <div ref={scroller} className="isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft" role="region" aria-label="Schedule" tabIndex={0}>
+      <div ref={scroller} className={cn(UNDER_HEAD, "isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0}>
         {/* Hour labels. Each one sits on its line. */}
         <div className={cn("sticky left-0 z-40 h-max min-h-full w-14 flex-shrink-0 bg-card/95 backdrop-blur-sm md:bg-card md:backdrop-blur-none", UNDER_BARS)}>
-          {showHead && <div className={cn("sticky top-0 z-10 bg-background", manyDays ? "h-14" : "h-9", stripIsHead && "hidden md:block")} />}
+          {showHead && <div className={cn("glass-row sticky top-0 z-10 md:bg-background", manyDays ? "h-14" : "h-9", stripIsHead && "hidden md:block")} />}
           <div className="h-3" />
           {/* As tall as the day columns, so its background ends where theirs does. */}
           <div style={{ height: totalHeight }}>
@@ -885,7 +902,7 @@ export function CalendarView() {
                   type="button"
                   aria-label={`Open ${column.name}`}
                   onClick={() => openDay(column.date)}
-                  className={cn("sticky top-0 z-30 h-14 flex-shrink-0 flex-col items-center justify-center border-b bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", stripIsHead ? "hidden md:flex" : "flex")}
+                  className={cn("glass-row sticky top-0 z-30 h-14 flex-shrink-0 flex-col items-center justify-center border-b border-border/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", stripIsHead ? "hidden md:flex" : "flex")}
                 >
                   <span className={cn("text-xs font-medium", column.date === todayStr ? "text-primary" : "text-muted-foreground")}>{parseDate(column.date).toLocaleDateString("en-US", { weekday: "short" })}</span>
                   <span className={cn(
@@ -896,7 +913,7 @@ export function CalendarView() {
                 </button>
               )}
               {showNames && (
-                <div className="sticky top-0 z-30 flex h-9 flex-shrink-0 items-center justify-center gap-1.5 border-b bg-background px-2">
+                <div className="glass-row sticky top-0 z-30 flex h-9 flex-shrink-0 items-center justify-center gap-1.5 border-b border-border/60 px-2">
                   <span className="inline-block h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: column.color }} aria-hidden="true" />
                   <span className={cn("truncate text-sm font-medium", column.staffId === null && "text-muted-foreground")}>{column.name}</span>
                 </div>

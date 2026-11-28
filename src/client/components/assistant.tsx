@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { ArrowUpIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { cn } from "@/lib/utils";
-import { boldParts, startsNewMoment } from "@/lib/phone-nav";
+import { boldParts, plainPreview, startsNewMoment, tidyChatText, tollyHints } from "@/lib/phone-nav";
+import { chatLogin, recallChat, rememberChat, sameData } from "@/lib/chat-cache";
 import type { Widget } from "../../server/widgets";
 import { ChatWidgets } from "./chat-widgets";
 import { chatTime, type ChatMessage } from "./inbox";
@@ -26,7 +27,8 @@ export function AssistantPage({ id, navigate, onBook }: { id?: string | null; na
 }
 
 function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?: () => void }) {
-  const [list, setList] = useState<ChatList | null>(null);
+  // The last list shows at once, so going back never waits for the server.
+  const [list, setList] = useState<ChatList | null>(() => recallChat<ChatList>("list"));
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const alive = useRef(true);
@@ -34,8 +36,11 @@ function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?:
 
   const read = async () => {
     try {
+      const asked = chatLogin();
       const next = await api<ChatList>("GET", "/api/assistant/threads");
-      if (alive.current) { setList(next); setError(null); }
+      rememberChat("list", next, asked);
+      // The same list again: nothing to draw.
+      if (alive.current) { setList((old) => (sameData(old, next) ? old : next)); setError(null); }
     } catch (err) {
       if (alive.current) setError(err instanceof Error ? err.message : "Could not load your chats.");
     }
@@ -76,7 +81,7 @@ function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?:
         <p className="text-sm text-muted-foreground">Your private assistant. Clients never see these chats.</p>
       </header>
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-24 items-start justify-between gap-3 bg-gradient-to-b from-background via-background/90 to-transparent px-4 pt-2 md:hidden">
+      <div className="glass-head pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-between gap-3 px-4 pt-2 md:hidden">
         <h1 className="flex min-h-11 min-w-0 items-center gap-2.5">
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-primary to-primary-strong text-base font-medium text-primary-foreground" aria-hidden="true">
             {name.trim().charAt(0).toUpperCase() || "A"}
@@ -136,7 +141,7 @@ function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?:
                         <span className="typing-dots flex items-center gap-1" aria-hidden="true"><i /><i /><i /></span>
                       </span>
                     ) : (
-                      <span className={cn("block truncate text-sm", t.unread ? "text-foreground" : "text-muted-foreground")}>{t.preview || " "}</span>
+                      <span className={cn("block truncate text-sm", t.unread ? "text-foreground" : "text-muted-foreground")}>{plainPreview(t.preview) || " "}</span>
                     )}
                   </span>
                   {t.unread && (
@@ -153,7 +158,7 @@ function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?:
       </div>
 
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-      <TollyInput id="assistant-message" name={name} onSend={send} className="mx-3 md:mb-4" />
+      <TollyInput id="assistant-message" name={name} hints={tollyHints("assistant", name)} onSend={send} className="mx-3 md:mb-4" />
     </div>
   );
 }
@@ -161,7 +166,17 @@ function ThreadList({ onOpen, onBook }: { onOpen: (id: number) => void; onBook?:
 /** One chat with the assistant. Opening it marks it as read. */
 function ThreadChat({ id, onBack, onBook }: { id: string; onBack: () => void; onBook?: () => void }) {
   const path = `/api/assistant/threads/${encodeURIComponent(id)}`;
-  const [chat, setChat] = useState<AssistantChat | null>(null);
+  // The last copy of this chat shows at once while a fresh one loads.
+  const [chat, setChatNow] = useState<AssistantChat | null>(() => recallChat<AssistantChat>(path));
+  const setChat = (next: AssistantChat, asked: number) => {
+    rememberChat(path, next, asked);
+    // The same chat again: nothing to draw.
+    setChatNow((old) => (sameData(old, next) ? old : next));
+  };
+  // While a message is on its way, the server does not know it yet. Do not let an older copy hide it.
+  const posting = useRef(false);
+  // Goes up when a message is sent and when it lands. A copy asked for before that is too old to show.
+  const sent = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -171,8 +186,10 @@ function ThreadChat({ id, onBack, onBook }: { id: string; onBack: () => void; on
     let stop = false;
     const read = async () => {
       try {
+        const at = sent.current;
+        const asked = chatLogin();
         const next = await api<AssistantChat>("GET", path);
-        if (!stop) { setChat(next); setError(null); }
+        if (!stop && !posting.current && at === sent.current) { setChat(next, asked); setError(null); }
       } catch (err) {
         if (!stop) setError(err instanceof Error ? err.message : "Could not load the chat.");
       }
@@ -195,9 +212,20 @@ function ThreadChat({ id, onBack, onBook }: { id: string; onBack: () => void; on
     if (!body || sending) return;
     setSending(true);
     setError(null);
+    posting.current = true;
+    sent.current += 1;
+    const asked = chatLogin();
+    // Show the message right away. The server's copy takes its place when it answers.
+    const mine = { id: -Date.now(), sender: "staff" as const, body, delivery_status: "sending", created_at: new Date().toISOString().replace("T", " ").slice(0, 19) };
+    setChatNow((old) => (old ? { ...old, thinking: old.configured, messages: [...old.messages, mine] } : old));
     try {
-      setChat(await api<AssistantChat>("POST", `${path}/messages`, { body }));
+      const next = await api<AssistantChat>("POST", `${path}/messages`, { body });
+      posting.current = false;
+      sent.current += 1;
+      setChat(next, asked);
     } catch (err) {
+      posting.current = false;
+      setChatNow((old) => (old ? { ...old, thinking: false, messages: old.messages.filter((m) => m.id !== mine.id) } : old));
       setError(err instanceof Error ? err.message : "Could not send. Try again.");
       throw err;
     } finally {
@@ -223,7 +251,7 @@ function ThreadChat({ id, onBack, onBook }: { id: string; onBack: () => void; on
       </header>
 
       {/* Phones: the name floats over the chat, and the chat scrolls under it. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-24 items-start justify-between gap-3 bg-gradient-to-b from-background via-background/90 to-transparent px-4 pt-2 md:hidden">
+      <div className="glass-head pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-between gap-3 px-4 pt-2 md:hidden">
         <div className="flex min-h-11 min-w-0 items-center gap-2">
           <button
             type="button" onClick={onBack} aria-label="All chats" title="All chats"
@@ -277,7 +305,7 @@ function ThreadChat({ id, onBack, onBook }: { id: string; onBack: () => void; on
                 <p className={cn(
                   "max-w-[85%] whitespace-pre-wrap break-words rounded-[1.35rem] px-4 py-2.5 text-base leading-snug",
                   mine ? "rounded-br-md bg-bubble" : "rounded-bl-md bg-muted",
-                )}>{boldParts(m.body).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part))}</p>
+                )}>{mine ? m.body : boldParts(tidyChatText(m.body)).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part))}</p>
               </div>
               {!mine && <ChatWidgets widgets={m.widgets} />}
             </div>

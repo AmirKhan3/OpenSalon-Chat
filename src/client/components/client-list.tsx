@@ -14,7 +14,7 @@ export function ClientList() {
 
   return (
     <div className="space-y-4 p-4 md:p-6">
-      <div className="flex min-h-11 items-center justify-between">
+      <div className="page-head glass-head flex min-h-11 items-center justify-between">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Clients</h1>
         <Button size="sm" onClick={() => setShowCreate(true)}>
           <PlusIcon className="mr-1 h-3.5 w-3.5" /> Add client

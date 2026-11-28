@@ -69,9 +69,12 @@ export function MobileNav({ screen }: { screen: View }) {
               title={tab.label}
               aria-label={badge ? `${tab.label}, ${badge} waiting` : tab.label}
               aria-current={on ? "page" : undefined}
-              onClick={() => navigate(tab.path)}
+              // The screen changes the moment the finger lands, not when it lifts. The bar does not scroll, so a touch here is always a tap.
+              onPointerDown={(e) => { if (e.button === 0 && location.pathname !== tab.path) navigate(tab.path); }}
+              // Keyboard and screen readers send only a click.
+              onClick={() => { if (location.pathname !== tab.path) navigate(tab.path); }}
               className={cn(
-                "relative flex h-12 w-[3.4rem] items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex h-12 w-[3.4rem] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 on ? "bg-card/80 text-foreground shadow-chip" : "text-muted-foreground active:bg-press",
               )}
             >
@@ -100,7 +103,7 @@ export function ProfileMenu() {
   const { navigate, stats } = useApp();
   return (
     <div className="mx-auto max-w-xl p-4">
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      <div className="page-head glass-head flex min-h-11 items-center justify-between gap-3">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Profile</h1>
         <button
           type="button"
@@ -152,7 +155,7 @@ export function BackLink({ path, label }: { path: string; label: string }) {
     <button
       type="button"
       onClick={() => navigate(path)}
-      className="-mb-2 ml-2 mt-1 flex min-h-11 items-center gap-0.5 rounded-full px-2 text-base text-primary active:bg-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden print:hidden"
+      className="sticky top-[max(env(safe-area-inset-top),0.5rem)] z-30 -mb-2 ml-2 mt-1 flex min-h-11 items-center gap-0.5 rounded-full px-2 text-base text-primary active:bg-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden print:hidden"
     >
       <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
       {label}

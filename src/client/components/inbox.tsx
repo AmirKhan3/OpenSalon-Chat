@@ -4,6 +4,7 @@ import { api } from "../api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { chatLogin, recallChat, rememberChat, sameData } from "@/lib/chat-cache";
 import { filterThreads } from "@/lib/confirm";
 import { nextChoice, REPLY_WAYS, replyWords, type ReplyWay } from "@/lib/reply";
 
@@ -31,7 +32,8 @@ export function chatTime(utc: string | null): string {
 
 /** The inbox: every chat with a client. The barber reads and answers here. */
 export function Inbox({ id, navigate }: { id: string | null; navigate: (to: string) => void }) {
-  const [list, setList] = useState<ThreadList | null>(null);
+  // The last list shows at once, so opening the inbox never waits for the server.
+  const [list, setList] = useState<ThreadList | null>(() => recallChat<ThreadList>("inbox"));
   const [error, setError] = useState<string | null>(null);
   const selected = id && /^\d+$/.test(id) ? Number(id) : null;
   const [searching, setSearching] = useState(false);
@@ -45,7 +47,11 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
 
   const loadList = useCallback(async () => {
     try {
-      setList(await api<ThreadList>("GET", "/api/chat/threads"));
+      const asked = chatLogin();
+      const next = await api<ThreadList>("GET", "/api/chat/threads");
+      rememberChat("inbox", next, asked);
+      // The same list again: nothing to draw.
+      setList((old) => (sameData(old, next) ? old : next));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load the inbox.");
@@ -61,46 +67,48 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
   return (
     <div className="flex h-full min-h-0">
       <section aria-label="Chats" className={cn("min-h-0 w-full flex-col border-r md:flex md:w-80 md:shrink-0", selected ? "hidden" : "flex")}>
-        <div className="flex items-center justify-between gap-2 border-b px-4 py-4">
-          <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Inbox</h1>
-          <div className="-mr-2 flex items-center">
-            <button
-              type="button" aria-label="Search chats" title="Search chats" aria-expanded={searching}
-              className={cn(iconButton, searching && "bg-press text-foreground")}
-              onClick={() => { if (searching) setQuery(""); setSearching(!searching); }}
-            >
-              <MagnifyingGlassIcon className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button" aria-pressed={onlyNeedsYou} title="Show only chats that need you"
-              aria-label={waiting > 0 ? `Show only chats that need you. ${waiting} ${waiting === 1 ? "chat needs" : "chats need"} you.` : "Show only chats that need you"}
-              className={cn(iconButton, onlyNeedsYou && "bg-primary text-primary-foreground hover:bg-primary active:bg-primary")}
-              onClick={() => setOnlyNeedsYou(!onlyNeedsYou)}
-            >
-              <FunnelIcon className="h-5 w-5" aria-hidden="true" />
-              {waiting > 0 && !onlyNeedsYou && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" aria-hidden="true" />}
-            </button>
-          </div>
-        </div>
-        {searching && (
-          <div className="relative border-b px-4 py-2">
-            <label htmlFor="inbox-search" className="sr-only">Search chats</label>
-            <MagnifyingGlassIcon className="pointer-events-none absolute left-7 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <input
-              id="inbox-search" ref={searchBox} type="search" value={query} placeholder="Name, number or message" autoComplete="off"
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearching(false); } }}
-              className="h-11 w-full rounded-full bg-muted pl-10 pr-11 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button type="button" aria-label="Clear search" className="absolute right-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setQuery(""); searchBox.current?.focus(); }}>
-                <XMarkIcon className="h-4 w-4" aria-hidden="true" />
-              </button>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="glass-head sticky top-0 z-10">
+            <div className="flex items-center justify-between gap-2 px-4 py-4">
+              <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Inbox</h1>
+              <div className="-mr-2 flex items-center">
+                <button
+                  type="button" aria-label="Search chats" title="Search chats" aria-expanded={searching}
+                  className={cn(iconButton, searching && "bg-press text-foreground")}
+                  onClick={() => { if (searching) setQuery(""); setSearching(!searching); }}
+                >
+                  <MagnifyingGlassIcon className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button" aria-pressed={onlyNeedsYou} title="Show only chats that need you"
+                  aria-label={waiting > 0 ? `Show only chats that need you. ${waiting} ${waiting === 1 ? "chat needs" : "chats need"} you.` : "Show only chats that need you"}
+                  className={cn(iconButton, onlyNeedsYou && "bg-primary text-primary-foreground hover:bg-primary active:bg-primary")}
+                  onClick={() => setOnlyNeedsYou(!onlyNeedsYou)}
+                >
+                  <FunnelIcon className="h-5 w-5" aria-hidden="true" />
+                  {waiting > 0 && !onlyNeedsYou && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+            {searching && (
+              <div className="relative px-4 pb-2">
+                <label htmlFor="inbox-search" className="sr-only">Search chats</label>
+                <MagnifyingGlassIcon className="pointer-events-none absolute left-7 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <input
+                  id="inbox-search" ref={searchBox} type="search" value={query} placeholder="Name, number or message" autoComplete="off"
+                  onInput={(e) => setQuery(e.currentTarget.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); setSearching(false); } }}
+                  className="h-11 w-full rounded-full bg-muted pl-10 pr-11 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+                />
+                {query && (
+                  <button type="button" aria-label="Clear search" className="absolute right-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setQuery(""); searchBox.current?.focus(); }}>
+                    <XMarkIcon className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        )}
-        {error && <p className="p-4 text-sm text-destructive">{error}</p>}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+          {error && <p className="p-4 text-sm text-destructive">{error}</p>}
           {list && list.threads.length === 0 && (
             <p className="p-6 text-sm text-muted-foreground">No chats yet. Messages from clients show up here.</p>
           )}
@@ -147,7 +155,12 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
 }
 
 function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void; onChanged: () => void }) {
-  const [detail, setDetail] = useState<ThreadDetail | null>(null);
+  // The last copy of this chat shows at once while a fresh one loads.
+  const [detail, setDetailNow] = useState<ThreadDetail | null>(() => recallChat<ThreadDetail>(`inbox/${id}`));
+  const setDetail = (next: ThreadDetail, asked: number) => {
+    rememberChat(`inbox/${id}`, next, asked);
+    setDetailNow((old) => (sameData(old, next) ? old : next));
+  };
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [way, setWay] = useState<ReplyWay>("reply");
@@ -159,9 +172,10 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     let stop = false;
     const read = async (markRead: boolean) => {
       try {
+        const asked = chatLogin();
         const d = await api<ThreadDetail>(markRead ? "POST" : "GET", `/api/chat/threads/${id}${markRead ? "/read" : ""}`);
         if (stop) return;
-        setDetail(d);
+        setDetail(d, asked);
         setError(null);
         // New messages arrived while the chat is open: they are read.
         if (!markRead && d.thread.staff_unread > 0) read(true);
@@ -182,7 +196,8 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     setBusy(true);
     setError(null);
     try {
-      setDetail(await api<ThreadDetail>("POST", `/api/chat/threads/${id}/${path}`, body));
+      const asked = chatLogin();
+      setDetail(await api<ThreadDetail>("POST", `/api/chat/threads/${id}/${path}`, body), asked);
       onChanged();
       return true;
     } catch (err) {
@@ -217,27 +232,29 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:px-4">
-        <Button variant="ghost" size="icon" className="h-11 w-11 md:hidden" aria-label="Back to the inbox" onClick={onBack}>
-          <ChevronLeftIcon className="h-5 w-5" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{thread.display_name}</h2>
-          <p className="truncate text-xs text-muted-foreground">
-            {thread.channel === "sms" ? "Text messages" : "Web chat"}{thread.phone ? ` · ${thread.phone}` : ""}
-          </p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="glass-head sticky top-0 z-10">
+          <header className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
+            <Button variant="ghost" size="icon" className="h-11 w-11 md:hidden" aria-label="Back to the inbox" onClick={onBack}>
+              <ChevronLeftIcon className="h-5 w-5" />
+            </Button>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-base font-semibold">{thread.display_name}</h2>
+              <p className="truncate text-xs text-muted-foreground">
+                {thread.channel === "sms" ? "Text messages" : "Web chat"}{thread.phone ? ` · ${thread.phone}` : ""}
+              </p>
+            </div>
+            <p className="text-xs text-muted-foreground" role="status">{human ? "You are answering" : `${name} is answering`}</p>
+          </header>
+          {thread.needs_attention && (
+            <p className="bg-destructive/10 px-4 py-2 text-sm text-destructive">This client is waiting for a barber. Write a reply below.</p>
+          )}
         </div>
-        <p className="text-xs text-muted-foreground" role="status">{human ? "You are answering" : `${name} is answering`}</p>
-      </header>
-
-      {thread.needs_attention && (
-        <p className="border-b bg-destructive/10 px-4 py-2 text-sm text-destructive">This client is waiting for a barber. Write a reply below.</p>
-      )}
-
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 sm:px-4" aria-live="polite">
-        {detail.messages.map((m) => <StaffBubble key={m.id} message={m} />)}
-        {detail.typing && <p className="px-1 text-xs text-muted-foreground">{name} is writing...</p>}
-        <div ref={end} />
+        <div className="space-y-2 px-3 py-4 sm:px-4" aria-live="polite">
+          {detail.messages.map((m) => <StaffBubble key={m.id} message={m} />)}
+          {detail.typing && <p className="px-1 text-xs text-muted-foreground">{name} is writing...</p>}
+          <div ref={end} />
+        </div>
       </div>
 
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}

@@ -26,7 +26,7 @@ export function FormPage({ title, description, onClose, footer, className, child
   return (
     <Dialog open onOpenChange={(open: boolean) => { if (!open) onClose(); }}>
       <DialogContent className={cn("page-sheet max-w-md", className)} {...(description ? {} : { "aria-describedby": undefined })}>
-        <div className="page-sheet-head">
+        <div className="page-sheet-head glass-head">
           <button
             type="button"
             onClick={onClose}

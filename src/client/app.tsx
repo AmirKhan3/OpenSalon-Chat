@@ -6,6 +6,7 @@ import { useAppState } from "./hooks/use-app";
 import { useRouter } from "./hooks/use-router";
 import { useIsPhone } from "./hooks/use-is-phone";
 import { backFor, screenFor, shouldResetScroll } from "@/lib/phone-nav";
+import { forgetChats } from "@/lib/chat-cache";
 import { Sidebar } from "./components/sidebar";
 import { Dashboard } from "./components/dashboard";
 import { CalendarView } from "./components/calendar-view";
@@ -45,7 +46,7 @@ export function App() {
   useEffect(() => {
     check();
     // Any API call that answers 401 sends us back to the login screen.
-    const onUnauthorized = () => setAuth((a) => ({ logged_in: false, login_required: a?.login_required ?? true }));
+    const onUnauthorized = () => { forgetChats(); setAuth((a) => ({ logged_in: false, login_required: a?.login_required ?? true })); };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [check]);
@@ -54,6 +55,8 @@ export function App() {
     try {
       await api("POST", "/api/auth/logout");
     } finally {
+      // The next person on this phone must not see these chats.
+      forgetChats();
       setAuth((a) => ({ logged_in: false, login_required: a?.login_required ?? true }));
     }
   }, []);
@@ -168,7 +171,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
       <div className={`fixed inset-0 flex flex-col overflow-hidden ${edgeToEdge ? "md:pb-[env(safe-area-inset-bottom)]" : "pb-[env(safe-area-inset-bottom)]"} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible`}>
         <Sidebar currentView={view} onLogout={onLogout} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
-        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge ? "" : "pb-[calc(5.25rem+var(--tolly-bar,0rem))]"} pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
+        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge ? "" : "pb-[calc(5.25rem+var(--tolly-bar,0rem))]"} ${back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 md:[--page-top:0px] print:overflow-visible print:p-0`}>
           {appState.loading ? (
             <div className="flex h-full items-center justify-center text-muted-foreground">Loading...</div>
           ) : (

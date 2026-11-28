@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, PHONE_TABS, PROFILE_GROUPS, screenFor, shouldResetScroll, startsNewMoment, tabFor, tollyHint } from "./phone-nav.ts";
+import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, shouldResetScroll, startsNewMoment, tabFor, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -121,8 +121,47 @@ test("the hint uses the assistant's name from Settings", () => {
 test("every hint is one short line", () => {
   const screens = ["dashboard", "inbox", "assistant", "automations", "calendar", "appointments", "clients", "staff", "services", "products", "reports", "settings", "profile"] as const;
   for (const screen of screens) {
-    const hint = tollyHint(screen, "Tolly");
-    assert.ok(hint.length > 0 && hint.length <= 34, hint);
-    assert.ok(!hint.includes("\n"));
+    const hints = tollyHints(screen, "Tolly");
+    assert.ok(hints.length >= 3, screen);
+    assert.equal(new Set(hints).size, hints.length, screen);
+    assert.equal(hints[0], tollyHint(screen, "Tolly"));
+    for (const hint of hints) {
+      assert.ok(hint.length > 0 && hint.length <= 34, hint);
+      assert.ok(!hint.includes("\n"));
+    }
   }
+});
+
+test("a chat list preview keeps maths and names as they are", () => {
+  assert.equal(plainPreview("**a** and **b**"), "a and b");
+  assert.equal(plainPreview("2**3 = 8"), "2**3 = 8");
+  assert.equal(plainPreview("2**3 and 4**5"), "2**3 and 4**5");
+  assert.equal(plainPreview("**a**, **b**"), "a, b");
+  assert.equal(plainPreview("I found **one client**: **Anth…"), "I found one client: Anth…");
+  assert.equal(tidyChatText("## Fix C#"), "Fix C#");
+  assert.equal(tidyChatText("a *b* c and *d*"), "a b c and d");
+});
+
+test("the letters of a hint start one after another", () => {
+  assert.deepEqual(letterDelays("abc"), [0, 22, 44]);
+  assert.deepEqual(letterDelays(""), []);
+  const long = letterDelays("x".repeat(60));
+  assert.equal(long.length, 60);
+  assert.ok(long[59] <= 450);
+  for (let i = 1; i < long.length; i++) assert.ok(long[i] >= long[i - 1]);
+});
+
+test("chat text loses its markdown marks but keeps bold for the bubble", () => {
+  assert.equal(tidyChatText("## Today\n- **Sam** at 9\n* Lee at 10"), "Today\n• **Sam** at 9\n• Lee at 10");
+  assert.equal(tidyChatText("Run `book` or see [the page](https://x.test/a)."), "Run book or see the page.");
+  assert.equal(tidyChatText("> quoted\n\n---\n\n\nSo *very* good"), "quoted\n\nSo very good");
+  assert.equal(tidyChatText("2 * 3 * 4 and 5*6*7 and snake_case_name"), "2 * 3 * 4 and 5*6*7 and snake_case_name");
+  assert.equal(tidyChatText("Plain text."), "Plain text.");
+});
+
+test("a chat list preview is one plain line", () => {
+  assert.equal(plainPreview("I found **one clear lapsed client** from the data: **Anth"), "I found one clear lapsed client from the data: Anth");
+  assert.equal(plainPreview("# Report\n\n- **$120** today\n- 3 visits"), "Report • $120 today • 3 visits");
+  assert.equal(plainPreview("2 ** 3 is 8"), "2 ** 3 is 8");
+  assert.equal(plainPreview(""), "");
 });

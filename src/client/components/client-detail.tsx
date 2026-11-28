@@ -34,7 +34,7 @@ export function ClientDetail() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="page-head glass-head flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="sm" onClick={() => navigate("/clients")}>
           <ArrowLeftIcon className="mr-1 h-4 w-4" /> Back
         </Button>

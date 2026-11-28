@@ -1,12 +1,13 @@
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import {
   BanknotesIcon, BoltIcon, BuildingStorefrontIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, CheckIcon,
-  ClockIcon, CubeIcon, ExclamationTriangleIcon, ListBulletIcon, PaperAirplaneIcon, PhoneIcon, ScissorsIcon, UserGroupIcon,
+  ChevronDownIcon, ChevronUpIcon, ClockIcon, CubeIcon, ExclamationTriangleIcon, ListBulletIcon, PaperAirplaneIcon, PhoneIcon, ScissorsIcon, UserGroupIcon,
 } from "@heroicons/react/24/outline";
 import type { Amount, BlockedRow, BookingRow, ClientCard, Line, Widget } from "../../server/widgets";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { CARD_SMALL_PX, cardIsLong } from "@/lib/chat-cache";
 import {
   barWidth, biggest, clock, countOf, dayLabel, dayStrip, groupByDay, initials, minutesOf, monthLabel, rangeLabel, shortWhen, timeRange,
 } from "@/lib/widgets";
@@ -15,10 +16,37 @@ import { StatusBadge } from "./status-badge";
 type Icon = typeof CalendarDaysIcon;
 type Of<K extends Widget["kind"]> = Extract<Widget, { kind: K }>;
 
-/** The frame every card shares: an icon, a title, a short line under it, then the content. */
+/**
+ * The frame every card shares: an icon, a title, a short line under it, then the content.
+ * A long card starts small, so it does not fill the chat. "Show all" opens it.
+ */
 function Card({ icon: IconOf, title, sub, children }: { icon: Icon; title: string; sub?: string; children?: ComponentChildren }) {
+  const frame = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+
+  // Measure the content, and again when it changes size (a turned phone, a tab inside the card).
+  useLayoutEffect(() => {
+    const el = content.current;
+    if (!el) return;
+    const measure = () => setLong(cardIsLong(el.offsetHeight));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  const small = long && !open;
+  const toggle = () => {
+    setOpen(!open);
+    // A closed card must not leave the reader lost far down the chat.
+    if (open) requestAnimationFrame(() => frame.current?.scrollIntoView({ block: "nearest" }));
+  };
+
   return (
-    <section className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+    <section ref={frame} className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
       <header className="flex items-center gap-3 px-4 pb-2.5 pt-3.5">
         <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-wash text-primary" aria-hidden="true">
           <IconOf className="h-5 w-5" />
@@ -28,7 +56,21 @@ function Card({ icon: IconOf, title, sub, children }: { icon: Icon; title: strin
           {sub && <p className="truncate text-sm leading-tight text-muted-foreground">{sub}</p>}
         </div>
       </header>
-      {children}
+      <div className="relative overflow-hidden" style={small ? { maxHeight: `${CARD_SMALL_PX}px` } : undefined}>
+        <div ref={content}>{children}</div>
+        {small && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-card to-transparent" aria-hidden="true" />}
+      </div>
+      {long && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t border-border px-4 text-sm font-medium text-primary active:bg-wash"
+        >
+          {open ? "Show less" : "Show all"}
+          {open ? <ChevronUpIcon className="h-4 w-4" aria-hidden="true" /> : <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />}
+        </button>
+      )}
     </section>
   );
 }

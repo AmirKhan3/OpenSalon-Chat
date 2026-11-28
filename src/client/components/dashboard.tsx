@@ -25,7 +25,7 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <h1 className="flex min-h-11 items-center text-[1.65rem] font-medium leading-tight tracking-tight">Today</h1>
+      <h1 className="page-head glass-head flex min-h-11 items-center text-[1.65rem] font-medium leading-tight tracking-tight">Today</h1>
 
       <div className="grid grid-cols-2 gap-3 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5">
         {statCards.map((stat) => (

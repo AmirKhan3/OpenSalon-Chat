@@ -197,7 +197,7 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <form onSubmit={save} className="max-w-2xl space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="page-head glass-head flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Settings</h1>
         <a href="/book" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-primary underline-offset-4 hover:underline">
           Open the booking page <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />

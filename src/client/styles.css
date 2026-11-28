@@ -354,6 +354,66 @@
   }
 }
 
+/* Headers. The glass is solid at the top and fades to clear at the bottom,
+   so the page blurs away as it scrolls under the title. The element needs a
+   position (sticky, absolute or relative). --head-up and --head-bleed let the
+   glass reach past the element, up to the top of the screen and out to the sides. */
+@utility glass-head {
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: calc(-1 * var(--head-up, 0px)) calc(-1 * var(--head-bleed, 0px)) -1rem;
+    background-image: linear-gradient(
+      to bottom,
+      var(--background) 0%,
+      color-mix(in srgb, var(--background) 72%, transparent) 55%,
+      color-mix(in srgb, var(--background) 45%, transparent) 100%
+    );
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
+  }
+}
+
+/* A row of glass with no fade: the day names above the calendar grid. */
+@utility glass-row {
+  background-color: color-mix(in srgb, var(--background) 62%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+/* The title row of a page. It stays at the top while the page scrolls under it.
+   --page-top is set by the shell: the room the status bar and back link need. */
+@utility page-head {
+  position: sticky;
+  top: var(--page-top, 0px);
+  z-index: 20;
+  --head-up: calc(var(--page-top, 0px) + 1.5rem);
+  --head-bleed: 1rem;
+}
+/* Wide screens: the glass also fades out at its sides, so it has no hard edge. */
+@media (min-width: 48rem) {
+  .page-head.glass-head::before {
+    --head-bleed: 1.5rem;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%), linear-gradient(to right, transparent 0, #000 1.5rem, #000 calc(100% - 1.5rem), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%), linear-gradient(to right, transparent 0, #000 1.5rem, #000 calc(100% - 1.5rem), transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+}
+@media (min-width: 48rem) {
+  /* Wide screens: a form is a sheet, and its title does not float. */
+  .page-sheet-head.glass-head::before { display: none; }
+}
+@media print {
+  .glass-head::before { display: none; }
+  .page-head { position: static; }
+}
+
 /* No see-through glass when the browser cannot blur, or when the person
    has asked their device for less transparency or more contrast. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -363,6 +423,11 @@
   .glass-tint {
     background-color: var(--glass-bg-solid);
   }
+  .glass-head::before,
+  .glass-row {
+    background-image: none;
+    background-color: var(--background);
+  }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .glass,
@@ -371,6 +436,13 @@
   .glass-tint {
     background-color: var(--glass-bg-solid);
     background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass-head::before,
+  .glass-row {
+    background-image: none;
+    background-color: var(--background);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -501,10 +573,15 @@ html.app-locked [role="button"] {
   .page-sheet > .sheet-close {
     display: none;
   }
+  /* The title floats over the fields as glass. The fields start behind it. */
   .page-sheet-head {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: center;
     gap: 0.75rem;
+    min-height: calc(4.25rem + env(safe-area-inset-top));
+    margin-bottom: calc(-4.25rem - env(safe-area-inset-top));
     padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
   }
   .page-sheet-back {
@@ -515,7 +592,7 @@ html.app-locked [role="button"] {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 0.5rem 1rem 1.5rem;
+    padding: calc(4.75rem + env(safe-area-inset-top)) 1rem 1.5rem;
   }
   .page-sheet-foot {
     flex-direction: column-reverse;
@@ -630,4 +707,28 @@ html.app-locked [role="button"] {
 }
 @media (prefers-reduced-motion: reduce) {
   .typing-dots i { animation: none; }
+}
+
+/* The hints in the assistant's box. Each letter slides up on its own, a little after the one before. */
+.hint-letter {
+  display: inline-block;
+  white-space: pre;
+}
+.hint-in .hint-letter {
+  animation: hint-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.hint-out .hint-letter {
+  animation: hint-out 300ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+@keyframes hint-in {
+  from { opacity: 0; transform: translateY(0.7em); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hint-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-0.7em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint-in .hint-letter { animation: none; }
+  .hint-out { display: none; }
 }

@@ -53,20 +53,38 @@ export function screenFor(view: View, home: boolean, isPhone: boolean): View {
 
 /**
  * The grey words in the assistant's box. They change with the screen, so they hint at what it can do there.
- * `name` is the assistant's name from Settings.
+ * The box shows them one after another. `name` is the assistant's name from Settings.
  */
-export function tollyHint(screen: View, name: string): string {
+export function tollyHints(screen: View, name: string): string[] {
   const who = name.trim() || "Tolly";
   switch (screen) {
-    case "calendar": return "Create a new appointment";
-    case "appointments": return "Move or cancel a booking";
-    case "inbox": return `Ask ${who} to text a client`;
-    case "clients": return `Ask ${who} about a client`;
-    case "automations": return `What can ${who} automate for you?`;
-    case "reports": return `Ask ${who} for a report`;
-    case "assistant": return `Message ${who}`;
-    default: return `Tell ${who} what to do next`;
+    case "calendar": return ["Create a new appointment", "Move a booking to another day", "Block time for lunch", "Who is in tomorrow?"];
+    case "appointments": return ["Move or cancel a booking", "Find a client's next visit", "Who has not paid yet?"];
+    case "inbox": return [`Ask ${who} to text a client`, `Tell ${who} to answer a text`, "Who is waiting for an answer?"];
+    case "clients": return [`Ask ${who} about a client`, "Who has not been in lately?", "Add a new client"];
+    case "automations": return [`What can ${who} automate for you?`, "Remind clients the day before", "Text clients who stopped coming"];
+    case "reports": return [`Ask ${who} for a report`, "How much did I make this week?", "Show my income for taxes"];
+    case "assistant": return [`Message ${who}`, `Tell ${who} what to do next`, `What can ${who} automate for you?`];
+    default: return [`Tell ${who} what to do next`, "Create a new appointment", `What can ${who} automate for you?`];
   }
+}
+
+/** The first hint for a screen. */
+export function tollyHint(screen: View, name: string): string {
+  return tollyHints(screen, name)[0];
+}
+
+/** How long one hint stays in the box. */
+export const HINT_STAY_MS = 4000;
+
+/**
+ * The wait before each letter of a hint starts to move, in milliseconds.
+ * Letters start one after another. A long hint uses a smaller step, so the whole wave takes 450 ms at most.
+ */
+export function letterDelays(text: string): number[] {
+  const letters = Array.from(text);
+  const step = Math.min(22, 450 / Math.max(letters.length, 1));
+  return letters.map((_, i) => Math.round(i * step));
 }
 
 /** The tab to light up for a screen. Screens with no tab of their own belong to "Profile". */
@@ -93,6 +111,36 @@ export function shouldResetScroll(scrollY: number, focusedTag: string | null | u
 /** Splits chat text at **bold** marks, so the stars never show. Odd parts are the bold ones. */
 export function boldParts(text: string): string[] {
   return text.split(/\*\*(\S(?:[^\n]*?\S)?)\*\*/g);
+}
+
+/**
+ * Takes the other markdown marks out of chat text, so none of them show:
+ * headings, bullets, quotes, code marks, links and *slanted* words.
+ * Bold marks stay, for boldParts.
+ */
+export function tidyChatText(text: string): string {
+  return text
+    .replace(/^```[^\n]*$/gm, "")
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/gm, "$1")
+    .replace(/^([ \t]*)[-*+][ \t]+(?=\S)/gm, "$1• ")
+    .replace(/^[ \t]{0,3}>[ \t]?/gm, "")
+    .replace(/^[ \t]{0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, "")
+    .replace(/!?\[([^\]\n]+)\]\((?:[^)\s]+)\)/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/(^|[^\w*])\*(?!\*)(\S(?:[^*\n]*?\S)?)\*(?![\w*])/gm, "$1$2")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** One clean line for a chat list: no markdown marks at all, no line breaks. */
+export function plainPreview(text: string): string {
+  return tidyChatText(text ?? "")
+    // Stars inside a sum, like 2**3, are not bold marks.
+    .replace(/(^|[^\w*])\*\*(\S(?:[^\n]*?\S)??)\*\*(?![\w*])/g, "$1$2")
+    // The server cuts a preview short, so a bold part may have no end.
+    .replace(/(^|\s)\*\*(?=\S)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 const MINUTE = 60_000;

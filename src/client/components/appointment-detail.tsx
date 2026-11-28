@@ -50,7 +50,7 @@ export function AppointmentDetail() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <div className="flex min-h-11 items-center gap-2 md:gap-4">
+      <div className="page-head glass-head flex min-h-11 items-center gap-2 md:gap-4">
         <Button variant="ghost" size="sm" className="max-md:-ml-2 max-md:px-0" onClick={() => navigate("/appointments")}>
           <ArrowLeftIcon className="h-4 w-4 md:mr-1" aria-hidden="true" /> <span className="max-md:sr-only">Back</span>
         </Button>

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { chatLogin, recallChat, rememberChat, sameData } from "@/lib/chat-cache";
 import { ConfirmSheet } from "./confirm-sheet";
 
 type Trigger = "daily" | "before_appointment" | "after_appointment" | "booking_created" | "prepay_paid" | "booking_cancelled" | "booking_moved";
@@ -149,7 +150,7 @@ function Chips<T extends string | number>({ options, chosen, onChange }: { optio
 
 /** Automations: routines that send texts or give the assistant a task, without anyone pressing a button. */
 export function AutomationsPage() {
-  const [data, setData] = useState<ListReply | null>(null);
+  const [data, setData] = useState<ListReply | null>(() => recallChat<ListReply>("automations"));
   const [staff, setStaff] = useState<Named[]>([]);
   const [services, setServices] = useState<Named[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -158,7 +159,11 @@ export function AutomationsPage() {
 
   const load = async () => {
     try {
-      setData(await api<ListReply>("GET", "/api/automations"));
+      const asked = chatLogin();
+      const next = await api<ListReply>("GET", "/api/automations");
+      // The last list shows at once the next time this page opens.
+      rememberChat("automations", next, asked);
+      setData((old) => (sameData(old, next) ? old : next));
       setLoadError(null);
     } catch (err) {
       setLoadError(errorText(err));
@@ -185,13 +190,13 @@ export function AutomationsPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Automations</h1>
-          <p className="text-sm text-muted-foreground">Routines that run on their own. Set one up once.</p>
-          <p className="mt-1 text-xs text-muted-foreground">Ask your assistant to set one up.</p>
-        </div>
+      <div className="page-head glass-head flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Automations</h1>
         <Button onClick={() => setDraft(newDraft())}><PlusIcon className="mr-2 h-4 w-4" />New automation</Button>
+      </div>
+      <div className="-mt-5">
+        <p className="text-sm text-muted-foreground">Routines that run on their own. Set one up once.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Ask your assistant to set one up.</p>
       </div>
 
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}

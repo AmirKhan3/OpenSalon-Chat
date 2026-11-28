@@ -97,7 +97,7 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-6 p-4 md:p-6">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="page-head glass-head flex flex-wrap items-center gap-3 print:static">
         <h1 className="flex-1 text-[1.65rem] font-medium leading-tight tracking-tight">Reports</h1>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <label className="sr-only" htmlFor="report-year">Year</label>
