@@ -484,7 +484,9 @@ export function CalendarView() {
     event: PointerEvent, column: Column,
     item?: { key: string; appointment: Appointment | null; block: BlockedSlot | null; start: number; end: number },
   ) => {
-    if (drag.current || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    // A phone can lose the end of a touch. A new touch then clears the old one, so nothing stays stuck.
+    if (drag.current) { if (drag.current.pointerId === event.pointerId) return; stopDrag(); }
     const el = timelineOf(column.key);
     if (!el) return;
     const rect = el.getBoundingClientRect();
