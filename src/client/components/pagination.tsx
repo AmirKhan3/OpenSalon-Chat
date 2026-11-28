@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-preact";
+import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import type { PaginatedState } from "../types";
 
@@ -13,11 +13,11 @@ export function Pagination({ pag, setPage }: Props) {
   return (
     <div className="flex items-center justify-center gap-2 py-4">
       <Button variant="outline" size="icon" className="h-8 w-8" disabled={pag.page <= 1} onClick={() => setPage(pag.page - 1)}>
-        <ChevronLeft className="h-4 w-4" />
+        <ChevronLeftIcon className="h-4 w-4" />
       </Button>
       <span className="text-sm text-muted-foreground">Page {pag.page} of {totalPages}</span>
       <Button variant="outline" size="icon" className="h-8 w-8" disabled={pag.page >= totalPages} onClick={() => setPage(pag.page + 1)}>
-        <ChevronRight className="h-4 w-4" />
+        <ChevronRightIcon className="h-4 w-4" />
       </Button>
     </div>
   );

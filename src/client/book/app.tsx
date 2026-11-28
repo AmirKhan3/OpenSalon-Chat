@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import { Check, ChevronLeft, Clock, MapPin, MessageSquareText, Scissors, User } from "lucide-preact";
+import { ChatBubbleBottomCenterTextIcon, CheckIcon, ChevronLeftIcon, ClockIcon, MapPinIcon, ScissorsIcon, UserIcon } from "@heroicons/react/24/outline";
 import { request, RequestError, type Availability, type Barber, type BookingData, type Service, type ShopData, type Slot } from "./api";
 import {
   bookableDates, dayNumber, formatDuration, formatPrice, formatTime, isPhone, longDate, shortMonth, shortWeekday, weekdayOf,
@@ -34,7 +34,7 @@ export function Page({ shopName, smsNumber, children }: { shopName?: string; sms
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.25rem)]">
       <header className="mb-6 flex items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brass/40 bg-panel text-brass">
-          <Scissors className="h-4 w-4" aria-hidden="true" />
+          <ScissorsIcon className="h-4 w-4" aria-hidden="true" />
         </div>
         <div className="min-w-0">
           <p className="truncate font-display text-xl leading-tight text-cream">{shopName || " "}</p>
@@ -47,7 +47,7 @@ export function Page({ shopName, smsNumber, children }: { shopName?: string; sms
           href={`sms:${smsNumber}`}
           className="mb-6 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line bg-panel px-4 text-sm font-medium text-cream hover:border-brass/60"
         >
-          <MessageSquareText className="h-4 w-4 text-brass" aria-hidden="true" />
+          <ChatBubbleBottomCenterTextIcon className="h-4 w-4 text-brass" aria-hidden="true" />
           Text us to book: {prettyPhone(smsNumber)}
         </a>
       )}
@@ -140,7 +140,7 @@ function BookingFlow() {
         <div className="flex items-center gap-2">
           {index > 0 && (
             <button onClick={back} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-dim hover:text-cream">
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeftIcon className="h-5 w-5" />
             </button>
           )}
           <div>
@@ -229,7 +229,7 @@ function ServiceStep(props: {
                       className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${on ? "border-brass bg-panel-2" : "border-line bg-panel hover:border-dim"}`}
                     >
                       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${on ? "border-brass bg-brass text-ink" : "border-dim"}`}>
-                        {on && <Check className="h-4 w-4" aria-hidden="true" />}
+                        {on && <CheckIcon className="h-4 w-4" aria-hidden="true" />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-medium text-cream">{s.name}</span>
@@ -274,7 +274,7 @@ function BarberStep({ barbers, selected, onPick }: { barbers: Barber[]; selected
       {barbers.length > 1 && (
         <li>
           <button className={`${row} ${state(selected === null)}`} onClick={() => onPick(null)}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brass/15 text-brass"><User className="h-5 w-5" aria-hidden="true" /></span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brass/15 text-brass"><UserIcon className="h-5 w-5" aria-hidden="true" /></span>
             <span>
               <span className="block font-medium text-cream">Any barber</span>
               <span className="block text-sm text-dim">Shows the most open times.</span>
@@ -404,7 +404,7 @@ function SummaryCard({ summary }: { summary: Summary }) {
     <div className="rounded-xl border border-line bg-panel p-4">
       <p className="font-display text-lg text-cream">{longDate(summary.date)}</p>
       <p className="mb-3 flex items-center gap-1.5 text-sm text-dim">
-        <Clock className="h-4 w-4" aria-hidden="true" />
+        <ClockIcon className="h-4 w-4" aria-hidden="true" />
         {formatTime(summary.time)} · {formatDuration(summary.duration)} · {summary.barber ? `with ${summary.barber.name}` : "any barber"}
       </p>
       <ul className="space-y-1 border-t border-line pt-3 text-sm">
@@ -500,7 +500,7 @@ function Done({ data }: { data: BookingData }) {
   return (
     <Page shopName={shop.name}>
       <div className="rise space-y-5">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brass text-ink"><Check className="h-7 w-7" aria-hidden="true" /></div>
+        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brass text-ink"><CheckIcon className="h-7 w-7" aria-hidden="true" /></div>
         <div>
           <h1 className="font-display text-3xl text-cream">You're booked.</h1>
           <p className="mt-1 text-dim">See you {longDate(booking.date)} at {formatTime(booking.start_time)}.</p>
@@ -510,7 +510,7 @@ function Done({ data }: { data: BookingData }) {
           <p className="flex justify-between gap-4"><span className="text-dim">Services</span><span className="text-right">{booking.services.map((s) => s.name).join(", ")}</span></p>
           <p className="flex justify-between"><span className="text-dim">Total</span><span>{formatPrice(booking.total_price)}</span></p>
           <p className="flex justify-between"><span className="text-dim">Booking</span><span>{booking.reference}</span></p>
-          {shop.address && <p className="flex items-start gap-1.5 border-t border-line pt-2 text-dim"><MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{shop.address}</p>}
+          {shop.address && <p className="flex items-start gap-1.5 border-t border-line pt-2 text-dim"><MapPinIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{shop.address}</p>}
         </div>
         <div className="space-y-2">
           <p className="text-sm text-dim">Keep this link. Use it to see or cancel your booking.</p>

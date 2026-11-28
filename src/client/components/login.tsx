@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { Scissors } from "lucide-preact";
+import { ScissorsIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +32,7 @@ export function Login({ onLoggedIn }: { onLoggedIn: (status: AuthStatus) => void
       <form onSubmit={submit} className="w-full max-w-sm space-y-5 rounded-[1.5rem] border border-hairline bg-card p-6 shadow-soft">
         <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
-            <Scissors className="h-4 w-4" />
+            <ScissorsIcon className="h-4 w-4" />
           </div>
           <h1 className="text-lg font-medium">Tolly</h1>
         </div>

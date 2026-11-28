@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { BlockTitle, Button, Checkbox, Link, List, ListInput, ListItem, Navbar, Page, Popup } from "konsta/react";
-import { TriangleAlert, UserRound, UserRoundPlus } from "lucide-preact";
+import { ExclamationTriangleIcon, UserIcon, UserPlusIcon } from "@heroicons/react/24/outline";
 import { useApp } from "../context";
 import { useBackCloses } from "../hooks/use-back-closes";
 import { api } from "../api";
@@ -172,7 +172,7 @@ export function CreateAppointment({ onClose, defaultDate, defaultClientId, defau
               key={c.id}
               link
               chevron={false}
-              media={<UserRound className="h-5 w-5 text-primary" aria-hidden="true" />}
+              media={<UserIcon className="h-5 w-5 text-primary" aria-hidden="true" />}
               title={c.name}
               after={c.phone ? `...${c.phone.replace(/\D/g, "").slice(-4)}` : undefined}
               onClick={() => pick(c)}
@@ -203,9 +203,9 @@ export function CreateAppointment({ onClose, defaultDate, defaultClientId, defau
         </List>
         <p className="-mt-4 mb-2 flex items-center gap-1.5 px-8 text-xs text-muted-foreground" aria-live="polite">
           {picked ? (
-            <><UserRound className="h-3.5 w-3.5" aria-hidden="true" /> Existing customer.</>
+            <><UserIcon className="h-3.5 w-3.5" aria-hidden="true" /> Existing customer.</>
           ) : first.trim() ? (
-            <><UserRoundPlus className="h-3.5 w-3.5" aria-hidden="true" /> New customer. We add {fullName} when you book.</>
+            <><UserPlusIcon className="h-3.5 w-3.5" aria-hidden="true" /> New customer. We add {fullName} when you book.</>
           ) : (
             <>Pick a recent customer, or type a new name.</>
           )}
@@ -277,7 +277,7 @@ export function CreateAppointment({ onClose, defaultDate, defaultClientId, defau
 
         {conflicts && (
           <div className="mx-4 mb-4 flex gap-2.5 rounded-2xl border border-warning-border bg-warning-soft p-4 text-sm" role="alert">
-            <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning" aria-hidden="true" />
+            <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-medium">{staffName} is not free then.</p>
               <ul className="text-muted-foreground">

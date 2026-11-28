@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ArrowUp, Bot, Plus } from "lucide-preact";
+import { ArrowUpIcon, ChatBubbleLeftRightIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { cn } from "@/lib/utils";
-import { startsNewMoment } from "@/lib/phone-nav";
+import { boldParts, startsNewMoment } from "@/lib/phone-nav";
 import { chatTime, type ChatMessage } from "./inbox";
 
 interface AssistantChat { agent_name: string; configured: boolean; thinking: boolean; messages: ChatMessage[] }
@@ -66,19 +66,21 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
     <div className="relative mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col">
       {/* Wide screens: a plain header. */}
       <header className="hidden px-4 pb-2 pt-6 md:block">
-        <h1 className="flex items-center gap-2 text-[1.65rem] font-medium leading-tight tracking-tight"><Bot className="h-6 w-6" aria-hidden="true" /> {name}</h1>
+        <h1 className="flex items-center gap-2 text-[1.65rem] font-medium leading-tight tracking-tight"><ChatBubbleLeftRightIcon className="h-6 w-6" aria-hidden="true" /> {name}</h1>
         <p className="text-sm text-muted-foreground">Your private assistant. Clients never see this chat.</p>
       </header>
 
       {/* Phones: the name floats over the chat, and the chat scrolls under it. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-28 items-start justify-center bg-gradient-to-b from-background via-background/90 to-transparent px-4 pt-3 md:hidden">
-        <h1 className="flex flex-col items-center gap-1">
-          <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-primary to-primary-strong text-lg font-medium text-primary-foreground shadow-action" aria-hidden="true">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-24 items-start justify-between gap-3 bg-gradient-to-b from-background via-background/90 to-transparent px-4 pt-2 md:hidden">
+        <h1 className="flex min-h-11 min-w-0 items-center gap-2.5">
+          <span className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-primary to-primary-strong text-base font-medium text-primary-foreground" aria-hidden="true">
             {name.trim().charAt(0).toUpperCase() || "A"}
-            {thinking && <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 animate-pulse motion-reduce:animate-none rounded-full border-2 border-card bg-success" />}
+            {thinking && <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 animate-pulse motion-reduce:animate-none rounded-full border-2 border-background bg-success" />}
           </span>
-          <span className="-mt-3 relative rounded-full glass px-2.5 py-0.5 text-xs font-medium">{name}</span>
-          {thinking && <span className="text-xs font-normal text-muted-foreground">Working...</span>}
+          <span className="min-w-0">
+            <span className="block truncate text-[1.35rem] font-medium leading-tight tracking-tight">{name}</span>
+            {thinking && <span className="block text-xs font-normal leading-tight text-muted-foreground">Working...</span>}
+          </span>
         </h1>
         {onBook && (
           <button
@@ -86,14 +88,14 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
             onClick={onBook}
             aria-label="New booking"
             title="New booking"
-            className="pointer-events-auto absolute right-4 top-3 flex h-11 w-11 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="pointer-events-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Plus className="h-5 w-5" aria-hidden="true" />
+            <PlusIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
       </div>
 
-      <div ref={list} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-4 pt-28 md:pt-4" aria-live="polite">
+      <div ref={list} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 pt-16 md:pb-4 md:pt-4" aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
 
         {chat && !chat.configured && (
@@ -111,7 +113,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
                 <li key={idea}>
                   <button type="button" disabled={sending} onClick={() => send(idea)} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-primary active:bg-muted disabled:opacity-50">
                     {idea}
-                    <ArrowUp className="h-4 w-4 flex-shrink-0 opacity-60" aria-hidden="true" />
+                    <ArrowUpIcon className="h-4 w-4 flex-shrink-0 opacity-60" aria-hidden="true" />
                   </button>
                 </li>
               ))}
@@ -134,7 +136,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
                 <p className={cn(
                   "max-w-[85%] whitespace-pre-wrap break-words rounded-[1.35rem] px-4 py-2.5 text-base leading-snug",
                   mine ? "rounded-br-md bg-bubble" : "rounded-bl-md bg-muted",
-                )}>{m.body}</p>
+                )}>{boldParts(m.body).map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part))}</p>
               </div>
             </div>
           );
@@ -150,7 +152,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
       <form
         onSubmit={(e) => { e.preventDefault(); send(draft); }}
-        className="mx-3 mb-2 flex touch-none items-end gap-1 rounded-[1.75rem] glass p-1.5 focus-within:ring-2 focus-within:ring-ring md:mb-4"
+        className="mx-3 flex touch-none items-end gap-1 rounded-[1.75rem] glass p-1.5 focus-within:ring-2 focus-within:ring-ring md:mb-4"
       >
         <label htmlFor="assistant-message" className="sr-only">Message to the assistant</label>
         <textarea
@@ -165,7 +167,7 @@ export function AssistantPage({ onBook }: { onBook?: () => void }) {
           aria-label="Send"
           className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-tint disabled:pointer-events-none disabled:bg-none disabled:bg-press disabled:[--glass-bg-solid:var(--press)] disabled:text-muted-foreground disabled:shadow-none disabled:inset-shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <ArrowUp className="h-5 w-5" aria-hidden="true" />
+          <ArrowUpIcon className="h-5 w-5" aria-hidden="true" />
         </button>
       </form>
     </div>

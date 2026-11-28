@@ -1,27 +1,35 @@
-import { BarChart3, Bot, CalendarDays, ChevronLeft, ChevronRight, CircleUserRound, Clock, Inbox as InboxIcon, LayoutDashboard, Package, Plus, Settings, Sparkles, UserCog, Users, Zap } from "lucide-preact";
+import { BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, InboxIcon, PlusIcon, SparklesIcon, Squares2X2Icon, UserCircleIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { CalendarDaysIcon as CalendarDaysSolid, ChatBubbleLeftRightIcon as ChatSolid, InboxIcon as InboxSolid, UserCircleIcon as UserCircleSolid } from "@heroicons/react/24/solid";
 import { useApp } from "../context";
 import type { Stats, View } from "../types";
 import { cn } from "@/lib/utils";
 import { PHONE_TABS, PROFILE_GROUPS, tabFor, type TabKey } from "@/lib/phone-nav";
 import { useInboxCount } from "./sidebar";
 
-const TAB_ICONS: Record<TabKey, typeof Bot> = {
-  agent: Bot,
-  calendar: CalendarDays,
+const TAB_ICONS: Record<TabKey, typeof ChatBubbleLeftRightIcon> = {
+  agent: ChatBubbleLeftRightIcon,
+  calendar: CalendarDaysIcon,
   inbox: InboxIcon,
-  profile: CircleUserRound,
+  profile: UserCircleIcon,
+};
+
+const TAB_ICONS_ON: Record<TabKey, typeof ChatBubbleLeftRightIcon> = {
+  agent: ChatSolid,
+  calendar: CalendarDaysSolid,
+  inbox: InboxSolid,
+  profile: UserCircleSolid,
 };
 
 /** The picture next to each row on the Profile screen. */
-const PROFILE_ICONS: Partial<Record<View, typeof Bot>> = {
-  clients: Users,
-  appointments: Clock,
-  dashboard: LayoutDashboard,
-  services: Sparkles,
-  staff: UserCog,
-  products: Package,
-  automations: Zap,
-  reports: BarChart3,
+const PROFILE_ICONS: Partial<Record<View, typeof ChatBubbleLeftRightIcon>> = {
+  clients: UsersIcon,
+  appointments: ClockIcon,
+  dashboard: Squares2X2Icon,
+  services: SparklesIcon,
+  staff: IdentificationIcon,
+  products: CubeIcon,
+  automations: BoltIcon,
+  reports: ChartBarIcon,
 };
 
 /** The small number on the right of a row, or null when the row has none. */
@@ -50,8 +58,9 @@ export function MobileNav({ screen }: { screen: View }) {
     >
       <div className="pointer-events-auto flex gap-1 rounded-full glass p-1.5">
         {PHONE_TABS.map((tab) => {
-          const Icon = TAB_ICONS[tab.key];
           const on = tab.key === active;
+          // The tab you are on is filled in. The others are outlines.
+          const Icon = (on ? TAB_ICONS_ON : TAB_ICONS)[tab.key];
           const badge = tab.key === "inbox" ? inbox.waiting : 0;
           return (
             <button
@@ -66,7 +75,7 @@ export function MobileNav({ screen }: { screen: View }) {
                 on ? "bg-card/80 text-foreground shadow-chip" : "text-muted-foreground active:bg-press",
               )}
             >
-              <Icon className="h-6 w-6" strokeWidth={on ? 2.25 : 1.75} aria-hidden="true" />
+              <Icon className="h-6 w-6" aria-hidden="true" />
               {badge > 0 && (
                 <span
                   className={cn(
@@ -100,13 +109,13 @@ export function ProfileMenu() {
           title="Settings"
           className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Settings className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <Cog6ToothIcon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
       {PROFILE_GROUPS.map((group) => (
         <ul key={group[0].view} className="mt-4 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
           {group.map((item) => {
-            const Icon = PROFILE_ICONS[item.view] ?? ChevronRight;
+            const Icon = PROFILE_ICONS[item.view] ?? ChevronRightIcon;
             const count = profileCount(item.view, stats);
             const low = item.view === "products" ? stats.low_stock_products : 0;
             return (
@@ -125,7 +134,7 @@ export function ProfileMenu() {
                   ) : count !== null && count > 0 ? (
                     <span className="text-base tabular-nums text-muted-foreground">{count}</span>
                   ) : null}
-                  <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground/60" aria-hidden="true" />
+                  <ChevronRightIcon className="h-4 w-4 flex-shrink-0 text-muted-foreground/60" aria-hidden="true" />
                 </button>
               </li>
             );
@@ -145,22 +154,23 @@ export function BackLink({ path, label }: { path: string; label: string }) {
       onClick={() => navigate(path)}
       className="-mb-2 ml-2 mt-1 flex min-h-11 items-center gap-0.5 rounded-full px-2 text-base text-primary active:bg-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden print:hidden"
     >
-      <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+      <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
       {label}
     </button>
   );
 }
 
-/** The round "Book" button above the bottom bar on phones. */
+/** The square "+" button above the bottom bar on phones. It opens the booking form. */
 export function BookFab({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-4 z-20 flex h-12 items-center gap-1.5 rounded-full glass-tint pl-4 pr-5 font-medium md:hidden print:hidden"
+      aria-label="New booking"
+      title="New booking"
+      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl glass-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden print:hidden"
     >
-      <Plus className="h-5 w-5" aria-hidden="true" />
-      Book
+      <PlusIcon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
     </button>
   );
 }

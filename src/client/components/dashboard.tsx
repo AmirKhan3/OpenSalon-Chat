@@ -1,5 +1,5 @@
 import { useApp } from "../context";
-import { CalendarDays, Users, Clock, DollarSign, Package, AlertTriangle } from "lucide-preact";
+import { BanknotesIcon, CalendarDaysIcon, ClockIcon, CubeIcon, ExclamationTriangleIcon, UsersIcon } from "@heroicons/react/24/outline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,11 +16,11 @@ export function Dashboard() {
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
 
   const statCards = [
-    { label: "Bookings today", value: stats.today_appointments, icon: CalendarDays, color: "bg-primary/10 text-primary", onClick: () => navigate("/calendar") },
-    { label: "Upcoming", value: stats.upcoming_appointments, icon: Clock, color: "bg-primary/10 text-primary", onClick: () => navigate("/appointments") },
-    { label: "Clients", value: stats.clients, icon: Users, color: "bg-primary/10 text-primary", onClick: () => navigate("/clients") },
-    { label: "Completed service value", value: `$${stats.revenue.toFixed(0)}`, icon: DollarSign, color: "bg-primary/10 text-primary" },
-    { label: "Products", value: stats.products, icon: Package, color: "bg-primary/10 text-primary", onClick: () => navigate("/products") },
+    { label: "Bookings today", value: stats.today_appointments, icon: CalendarDaysIcon, color: "bg-primary/10 text-primary", onClick: () => navigate("/calendar") },
+    { label: "Upcoming", value: stats.upcoming_appointments, icon: ClockIcon, color: "bg-primary/10 text-primary", onClick: () => navigate("/appointments") },
+    { label: "Clients", value: stats.clients, icon: UsersIcon, color: "bg-primary/10 text-primary", onClick: () => navigate("/clients") },
+    { label: "Completed service value", value: `$${stats.revenue.toFixed(0)}`, icon: BanknotesIcon, color: "bg-primary/10 text-primary" },
+    { label: "Products", value: stats.products, icon: CubeIcon, color: "bg-primary/10 text-primary", onClick: () => navigate("/products") },
   ];
 
   return (
@@ -49,7 +49,7 @@ export function Dashboard() {
           <Card className="cursor-pointer bg-warning-soft transition-shadow hover:shadow-float" onClick={() => navigate("/products")}>
             <CardContent className="flex items-center gap-3 p-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-card text-warning">
-                <AlertTriangle className="h-5 w-5" />
+                <ExclamationTriangleIcon className="h-5 w-5" />
               </div>
               <div>
                 <div className="text-xl font-medium">{stats.low_stock_products}</div>

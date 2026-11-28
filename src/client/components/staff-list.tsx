@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp } from "../context";
-import { Plus } from "lucide-preact";
+import { PlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -50,7 +50,7 @@ export function StaffList() {
       <div className="flex items-center justify-between">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Staff</h1>
         <Button size="sm" className="min-h-11 sm:min-h-0" onClick={() => setShowCreate(true)}>
-          <Plus className="mr-1 h-3.5 w-3.5" /> Add Staff
+          <PlusIcon className="mr-1 h-3.5 w-3.5" /> Add Staff
         </Button>
       </div>
       <p className="max-w-2xl text-sm text-muted-foreground">

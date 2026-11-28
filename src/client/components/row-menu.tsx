@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { MoreHorizontal } from "lucide-preact";
+import { EllipsisHorizontalIcon } from "@heroicons/react/24/outline";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +27,7 @@ export function RowMenu({ label, actions, className }: { label: string; actions:
           type="button" aria-label={label} title={label} onClick={(e) => e.stopPropagation()}
           className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-press active:bg-press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
         >
-          <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+          <EllipsisHorizontalIcon className="h-5 w-5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44" onClick={(e: Event) => e.stopPropagation()}>

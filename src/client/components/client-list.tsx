@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp } from "../context";
-import { ChevronRight, Plus, Search } from "lucide-preact";
+import { ChevronRightIcon, MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,14 +17,14 @@ export function ClientList() {
       <div className="flex min-h-11 items-center justify-between">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Clients</h1>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          <Plus className="mr-1 h-3.5 w-3.5" /> Add client
+          <PlusIcon className="mr-1 h-3.5 w-3.5" /> Add client
         </Button>
       </div>
 
       {showCreate && <CreateClient onClose={() => setShowCreate(false)} />}
 
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-9" aria-label="Search clients" placeholder="Search clients" value={clientsSearch} onInput={(e) => setClientsSearch((e.target as HTMLInputElement).value)} />
       </div>
 
@@ -44,7 +44,7 @@ export function ClientList() {
               <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
                 {c.appointment_count || 0} {c.appointment_count === 1 ? "visit" : "visits"}
               </span>
-              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
           </li>
         ))}

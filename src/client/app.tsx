@@ -5,7 +5,7 @@ import { AppContext } from "./context";
 import { useAppState } from "./hooks/use-app";
 import { useRouter } from "./hooks/use-router";
 import { useIsPhone } from "./hooks/use-is-phone";
-import { backFor, screenFor } from "@/lib/phone-nav";
+import { backFor, screenFor, shouldResetScroll } from "@/lib/phone-nav";
 import { Sidebar } from "./components/sidebar";
 import { Dashboard } from "./components/dashboard";
 import { CalendarView } from "./components/calendar-view";
@@ -112,6 +112,25 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     return () => document.documentElement.classList.remove("app-locked");
   }, []);
 
+  // A phone keyboard can leave the page slid up, with the top under the status bar. Put it back.
+  useEffect(() => {
+    const settle = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (shouldResetScroll(window.scrollY, el?.tagName, el?.isContentEditable)) window.scrollTo(0, 0);
+    };
+    // Focus moves a moment after "focusout", so look again once it has landed.
+    const later = () => window.setTimeout(settle, 60);
+    const vv = window.visualViewport;
+    document.addEventListener("focusout", later);
+    window.addEventListener("scroll", settle, { passive: true });
+    vv?.addEventListener("resize", settle);
+    return () => {
+      document.removeEventListener("focusout", later);
+      window.removeEventListener("scroll", settle);
+      vv?.removeEventListener("resize", settle);
+    };
+  }, []);
+
   const renderMain = () => {
     if (view === "appointments" && id && appState.selectedAppointment) return <AppointmentDetail />;
     if (view === "clients" && id && appState.selectedClient) return <ClientDetail />;
@@ -136,7 +155,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     <AppContext.Provider value={appState}>
       <div className="flex h-dvh flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:block print:h-auto print:overflow-visible">
         <Sidebar currentView={view} onLogout={onLogout} />
-        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} pb-[5.25rem] pt-[env(safe-area-inset-top)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
+        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} pb-[5.25rem] pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 print:overflow-visible print:p-0`}>
           {appState.loading ? (
             <div className="flex h-full items-center justify-center text-muted-foreground">Loading...</div>
           ) : (

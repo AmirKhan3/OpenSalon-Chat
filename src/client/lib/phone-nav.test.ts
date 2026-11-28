@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, PHONE_TABS, PROFILE_GROUPS, screenFor, startsNewMoment, tabFor } from "./phone-nav.ts";
+import { backFor, boldParts, PHONE_TABS, PROFILE_GROUPS, screenFor, shouldResetScroll, startsNewMoment, tabFor } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -83,4 +83,23 @@ test("a chat shows the time on the first message and after a gap", () => {
 test("a message with no time never shows one", () => {
   assert.equal(startsNewMoment("2026-03-01 10:00:00", null), false);
   assert.equal(startsNewMoment(null, "not a time"), false);
+});
+
+test("the page goes back to its top after the keyboard, but never while someone types", () => {
+  assert.equal(shouldResetScroll(0, "BODY"), false);
+  assert.equal(shouldResetScroll(120, "BODY"), true);
+  assert.equal(shouldResetScroll(120, null), true);
+  assert.equal(shouldResetScroll(120, "BUTTON"), true);
+  assert.equal(shouldResetScroll(120, "TEXTAREA"), false);
+  assert.equal(shouldResetScroll(120, "input"), false);
+  assert.equal(shouldResetScroll(120, "SELECT"), false);
+  assert.equal(shouldResetScroll(120, "DIV", true), false);
+});
+
+test("bold marks in chat text become bold parts, and the stars go away", () => {
+  assert.deepEqual(boldParts("Hi **Marcus**, you have **616** visits."), ["Hi ", "Marcus", ", you have ", "616", " visits."]);
+  assert.deepEqual(boldParts("No marks here."), ["No marks here."]);
+  assert.deepEqual(boldParts("2 ** 3 is 8"), ["2 ** 3 is 8"]);
+  assert.deepEqual(boldParts("**All**"), ["", "All", ""]);
+  assert.deepEqual(boldParts("**one\ntwo**"), ["**one\ntwo**"]);
 });

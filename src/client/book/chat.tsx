@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { MessageCircle, Send, X } from "lucide-preact";
+import { ChatBubbleOvalLeftIcon, PaperAirplaneIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { request, RequestError } from "./api";
 
 interface ChatMessage { id: number; sender: "client" | "agent" | "staff" | "system"; body: string; created_at: string }
@@ -27,7 +27,7 @@ export function ChatButton() {
         type="button" onClick={() => setOpen(true)}
         className="ml-auto flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-panel px-4 text-sm font-medium text-cream hover:border-brass/60"
       >
-        <MessageCircle className="h-4 w-4 text-brass" aria-hidden="true" />
+        <ChatBubbleOvalLeftIcon className="h-4 w-4 text-brass" aria-hidden="true" />
         Chat
       </button>
       {open && <ChatPanel onClose={() => setOpen(false)} />}
@@ -106,7 +106,7 @@ function ChatPanel({ onClose }: { onClose: () => void }) {
             <p className="text-xs text-dim">{name ? `${name} answers first. A barber steps in when needed.` : "Ask a question or book a visit."}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close chat" className="flex h-11 w-11 items-center justify-center rounded-full text-dim hover:text-cream">
-            <X className="h-5 w-5" />
+            <XMarkIcon className="h-5 w-5" />
           </button>
         </header>
 
@@ -134,7 +134,7 @@ function ChatPanel({ onClose }: { onClose: () => void }) {
             type="submit" disabled={sending || !draft.trim()} aria-label="Send"
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brass text-ink hover:bg-brass-2 disabled:bg-panel-2 disabled:text-dim"
           >
-            <Send className="h-5 w-5" />
+            <PaperAirplaneIcon className="h-5 w-5" />
           </button>
         </form>
       </div>

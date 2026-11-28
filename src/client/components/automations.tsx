@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Bot, MessageSquareText, Plus } from "lucide-preact";
+import { ChatBubbleBottomCenterTextIcon, ChatBubbleLeftRightIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { api, ApiError } from "../api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -191,7 +191,7 @@ export function AutomationsPage() {
           <p className="text-sm text-muted-foreground">Routines that run on their own. Set one up once.</p>
           <p className="mt-1 text-xs text-muted-foreground">Ask your assistant to set one up.</p>
         </div>
-        <Button onClick={() => setDraft(newDraft())}><Plus className="mr-2 h-4 w-4" />New automation</Button>
+        <Button onClick={() => setDraft(newDraft())}><PlusIcon className="mr-2 h-4 w-4" />New automation</Button>
       </div>
 
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
@@ -211,7 +211,7 @@ export function AutomationsPage() {
             <CardContent className="flex items-start gap-4 p-4">
               <button type="button" className="min-w-0 flex-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setDraft(toDraft(a))}>
                 <div className="flex flex-wrap items-center gap-2">
-                  {a.action === "agent_task" ? <Bot className="h-4 w-4 shrink-0 text-muted-foreground" /> : <MessageSquareText className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                  {a.action === "agent_task" ? <ChatBubbleLeftRightIcon className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChatBubbleBottomCenterTextIcon className="h-4 w-4 shrink-0 text-muted-foreground" />}
                   <span className="font-medium">{a.name}</span>
                   {a.created_by === "agent" && <Badge variant="secondary">Made by the assistant</Badge>}
                 </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { Bot, ChevronLeft, ListFilter, MessageSquare, Search, Smartphone, StickyNote, UserRound, X } from "lucide-preact";
+import { ChatBubbleLeftIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, DevicePhoneMobileIcon, DocumentTextIcon, FunnelIcon, MagnifyingGlassIcon, UserIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -68,7 +68,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
               className={cn(iconButton, searching && "bg-press text-foreground")}
               onClick={() => { if (searching) setQuery(""); setSearching(!searching); }}
             >
-              <Search className="h-5 w-5" aria-hidden="true" />
+              <MagnifyingGlassIcon className="h-5 w-5" aria-hidden="true" />
             </button>
             <button
               type="button" aria-pressed={onlyNeedsYou} title="Show only chats that need you"
@@ -76,7 +76,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
               className={cn(iconButton, onlyNeedsYou && "bg-primary text-primary-foreground hover:bg-primary active:bg-primary")}
               onClick={() => setOnlyNeedsYou(!onlyNeedsYou)}
             >
-              <ListFilter className="h-5 w-5" aria-hidden="true" />
+              <FunnelIcon className="h-5 w-5" aria-hidden="true" />
               {waiting > 0 && !onlyNeedsYou && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" aria-hidden="true" />}
             </button>
           </div>
@@ -84,7 +84,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
         {searching && (
           <div className="relative border-b px-4 py-2">
             <label htmlFor="inbox-search" className="sr-only">Search chats</label>
-            <Search className="pointer-events-none absolute left-7 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-7 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <input
               id="inbox-search" ref={searchBox} type="search" value={query} placeholder="Name, number or message" autoComplete="off"
               onInput={(e) => setQuery(e.currentTarget.value)}
@@ -93,7 +93,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
             />
             {query && (
               <button type="button" aria-label="Clear search" className="absolute right-4 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setQuery(""); searchBox.current?.focus(); }}>
-                <X className="h-4 w-4" aria-hidden="true" />
+                <XMarkIcon className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -115,7 +115,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
               )}
             >
               <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                {t.channel === "sms" ? <Smartphone className="h-4 w-4" /> : <MessageSquare className="h-4 w-4" />}
+                {t.channel === "sms" ? <DevicePhoneMobileIcon className="h-4 w-4" /> : <ChatBubbleLeftIcon className="h-4 w-4" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
@@ -201,7 +201,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
   if (!detail) {
     return (
       <div className="p-6 text-sm text-muted-foreground">
-        <Button variant="ghost" className="mb-2 md:hidden" onClick={onBack}><ChevronLeft className="h-4 w-4" /> Inbox</Button>
+        <Button variant="ghost" className="mb-2 md:hidden" onClick={onBack}><ChevronLeftIcon className="h-4 w-4" /> Inbox</Button>
         <p className={error ? "text-destructive" : ""}>{error ?? "Loading..."}</p>
       </div>
     );
@@ -213,7 +213,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     <>
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:px-4">
         <Button variant="ghost" size="icon" className="h-11 w-11 md:hidden" aria-label="Back to the inbox" onClick={onBack}>
-          <ChevronLeft className="h-5 w-5" />
+          <ChevronLeftIcon className="h-5 w-5" />
         </Button>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{thread.display_name}</h2>
@@ -222,9 +222,9 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
           </p>
         </div>
         {human ? (
-          <Button variant="outline" disabled={busy} onClick={() => act("handback")}><Bot className="h-4 w-4" /> Hand back to AI</Button>
+          <Button variant="outline" disabled={busy} onClick={() => act("handback")}><ChatBubbleLeftRightIcon className="h-4 w-4" /> Hand back to AI</Button>
         ) : (
-          <Button disabled={busy} onClick={() => act("takeover")}><UserRound className="h-4 w-4" /> Take over</Button>
+          <Button disabled={busy} onClick={() => act("takeover")}><UserIcon className="h-4 w-4" /> Take over</Button>
         )}
       </header>
 
@@ -267,7 +267,7 @@ function StaffBubble({ message }: { message: ChatMessage }) {
   if (message.sender === "note") {
     return (
       <div className="mx-auto flex max-w-[90%] items-start gap-2 rounded-2xl border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-foreground">
-        <StickyNote className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <DocumentTextIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <p className="min-w-0 whitespace-pre-wrap break-words"><span className="font-medium">Staff note. </span>{message.body}</p>
       </div>
     );

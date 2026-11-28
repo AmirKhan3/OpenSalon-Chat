@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { ExternalLink, LogOut } from "lucide-preact";
+import { ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,7 +55,7 @@ function LogOutRow({ onLogout }: { onLogout: () => void }) {
       onClick={onLogout}
       className="flex min-h-[3.25rem] w-full items-center justify-center gap-2 rounded-[1.25rem] border border-hairline bg-card px-4 text-base font-medium text-destructive shadow-soft active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
     >
-      <LogOut className="h-[1.15rem] w-[1.15rem]" strokeWidth={1.75} aria-hidden="true" />
+      <ArrowRightStartOnRectangleIcon className="h-[1.15rem] w-[1.15rem]" strokeWidth={1.75} aria-hidden="true" />
       Log out
     </button>
   );
@@ -151,7 +151,7 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Settings</h1>
         <a href="/book" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-primary underline-offset-4 hover:underline">
-          Open the booking page <ExternalLink className="h-3.5 w-3.5" />
+          Open the booking page <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
         </a>
       </div>
 

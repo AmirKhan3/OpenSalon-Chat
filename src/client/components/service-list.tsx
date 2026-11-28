@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp } from "../context";
-import { Plus } from "lucide-preact";
+import { PlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -37,7 +37,7 @@ export function ServiceList() {
       <div className="flex min-h-11 items-center justify-between">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Services</h1>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          <Plus className="mr-1 h-3.5 w-3.5" /> Add service
+          <PlusIcon className="mr-1 h-3.5 w-3.5" /> Add service
         </Button>
       </div>
 

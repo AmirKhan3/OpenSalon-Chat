@@ -61,6 +61,22 @@ export function tabFor(screen: View): TabKey {
   }
 }
 
+/**
+ * True when the page should go back to its top. A phone browser slides the page up to make room
+ * for the keyboard and can leave it there, with the top of the app under the status bar.
+ * We put it back only when nobody is typing, so the keyboard never fights us.
+ */
+export function shouldResetScroll(scrollY: number, focusedTag: string | null | undefined, editable = false): boolean {
+  if (scrollY === 0) return false;
+  if (editable) return false;
+  return !["INPUT", "TEXTAREA", "SELECT"].includes((focusedTag ?? "").toUpperCase());
+}
+
+/** Splits chat text at **bold** marks, so the stars never show. Odd parts are the bold ones. */
+export function boldParts(text: string): string[] {
+  return text.split(/\*\*(\S(?:[^\n]*?\S)?)\*\*/g);
+}
+
 const MINUTE = 60_000;
 
 /** Server times are UTC text, with or without a "T". Gives NaN when the text is not a time. */

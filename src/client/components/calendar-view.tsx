@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../context";
 import type { Appointment, BlockedSlot } from "../types";
-import { CalendarDays, CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3, Ellipsis, LayoutList, Plus, RectangleVertical, X, Ban, TriangleAlert, Download } from "lucide-preact";
+import { ArrowDownTrayIcon, CalendarDaysIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, ListBulletIcon, NoSymbolIcon, PlusIcon, StopIcon, TableCellsIcon, ViewColumnsIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,11 +20,11 @@ import { useConfirm } from "./confirm-sheet";
 
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 
-const VIEW_ICONS: Record<CalendarViewKind, typeof CalendarDays> = {
-  schedule: LayoutList,
-  day: RectangleVertical,
-  "3day": Columns3,
-  week: CalendarRange,
+const VIEW_ICONS: Record<CalendarViewKind, typeof CalendarDaysIcon> = {
+  schedule: ListBulletIcon,
+  day: StopIcon,
+  "3day": ViewColumnsIcon,
+  week: TableCellsIcon,
 };
 
 /** One column of the timeline: a staff member's day, the bookings with no staff, or a whole day. */
@@ -292,7 +292,7 @@ export function CalendarView() {
               className="flex h-11 items-center gap-1 rounded-full px-3 text-xl font-semibold tracking-tight active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="truncate">{monthOf(monthShown ?? calendarDate)}</span>
-              <ChevronDown className={cn("h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform", monthShown !== null && "rotate-180")} aria-hidden="true" />
+              <ChevronDownIcon className={cn("h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform", monthShown !== null && "rotate-180")} aria-hidden="true" />
             </button>
           </h1>
           <button
@@ -328,7 +328,7 @@ export function CalendarView() {
                       <button key={view.key} type="button" role="menuitemradio" aria-checked={on} onClick={() => chooseView(view.key)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left font-medium active:bg-muted">
                         <Icon className="h-4 w-4" aria-hidden="true" />
                         <span className="flex-1">{view.label}</span>
-                        {on && <Check className="h-4 w-4 text-primary" aria-hidden="true" />}
+                        {on && <CheckIcon className="h-4 w-4 text-primary" aria-hidden="true" />}
                       </button>
                     );
                   })}
@@ -344,17 +344,17 @@ export function CalendarView() {
               onClick={() => { setShowMenu(!showMenu); setShowViews(false); }}
               className="flex h-11 w-11 items-center justify-center rounded-full active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Ellipsis className="h-5 w-5" aria-hidden="true" />
+              <EllipsisHorizontalIcon className="h-5 w-5" aria-hidden="true" />
             </button>
             {showMenu && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} aria-hidden="true" />
                 <div className="absolute right-0 top-12 z-50 w-48 overflow-hidden rounded-2xl glass-thick py-1">
                   <button type="button" onClick={toggleBlockForm} className="flex min-h-12 w-full items-center gap-3 px-4 text-left font-medium active:bg-muted">
-                    <Ban className="h-4 w-4" aria-hidden="true" /> Block time
+                    <NoSymbolIcon className="h-4 w-4" aria-hidden="true" /> Block time
                   </button>
                   <button type="button" onClick={saveDaySheet} className="flex min-h-12 w-full items-center gap-3 px-4 text-left font-medium active:bg-muted">
-                    <Download className="h-4 w-4" aria-hidden="true" /> Day sheet
+                    <ArrowDownTrayIcon className="h-4 w-4" aria-hidden="true" /> Day sheet
                   </button>
                 </div>
               </>
@@ -392,10 +392,10 @@ export function CalendarView() {
               ))}
               <div className="flex items-center justify-between pt-1">
                 <button type="button" aria-label="Previous month" onClick={() => setMonthShown(shiftMonth(monthShown, -1))} className="flex h-11 w-11 items-center justify-center rounded-full active:bg-muted">
-                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                  <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
                 </button>
                 <button type="button" aria-label="Next month" onClick={() => setMonthShown(shiftMonth(monthShown, 1))} className="flex h-11 w-11 items-center justify-center rounded-full active:bg-muted">
-                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                  <ChevronRightIcon className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
             </>
@@ -425,22 +425,22 @@ export function CalendarView() {
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={`Previous ${stepName}`} onClick={() => shiftDay(-step)}>
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeftIcon className="h-4 w-4" />
           </Button>
           <span className="min-w-[200px] text-center text-sm font-semibold">{shownLabel}</span>
           <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={`Next ${stepName}`} onClick={() => shiftDay(step)}>
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRightIcon className="h-4 w-4" />
           </Button>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="h-11" aria-expanded={showBlockForm} aria-controls="calendar-block-time" onClick={toggleBlockForm}>
-            <Ban className="h-3.5 w-3.5" /> Block time
+            <NoSymbolIcon className="h-3.5 w-3.5" /> Block time
           </Button>
           <Button variant="outline" size="sm" className="h-11" onClick={saveDaySheet}>
-            <Download className="h-3.5 w-3.5" /> Day sheet
+            <ArrowDownTrayIcon className="h-3.5 w-3.5" /> Day sheet
           </Button>
           <Button size="sm" className="h-11" onClick={openBlankBooking}>
-            <Plus className="h-3.5 w-3.5" /> New booking
+            <PlusIcon className="h-3.5 w-3.5" /> New booking
           </Button>
         </div>
       </div>
@@ -472,7 +472,7 @@ export function CalendarView() {
             </div>
             {blockConflicts && (
               <div role="alert" className="col-span-2 flex min-w-0 gap-2.5 rounded-md border border-warning-border bg-warning-soft p-3 text-sm sm:col-span-4 xl:basis-full">
-                <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning" aria-hidden="true" />
+                <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning" aria-hidden="true" />
                 <div className="min-w-0 space-y-1">
                   <p className="font-medium">{solo ? "You are not free then." : `${staffLookup.find((s) => String(s.id) === blockStaff)?.name ?? "That staff member"} is not free then.`}</p>
                   <ul className="text-muted-foreground">
@@ -539,7 +539,7 @@ export function CalendarView() {
                               className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full hover:bg-press active:bg-press"
                               onClick={() => unblock(item.block)}
                             >
-                              <X className="h-4 w-4" aria-hidden="true" />
+                              <XMarkIcon className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </li>
                         );
@@ -653,7 +653,7 @@ export function CalendarView() {
                           className="-mr-1 -mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full hover:bg-press active:bg-press"
                           onClick={(e) => { e.stopPropagation(); unblock(block); }}
                         >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         )}
                       </div>
@@ -695,16 +695,16 @@ export function CalendarView() {
       </div>
       )}
 
-      {/* Phones: one round button to book. */}
+      {/* Phones: one square button to book. */}
       {!showCreate && (
         <button
           type="button"
           aria-label="New booking"
           title="New booking"
           onClick={openBlankBooking}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full glass-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden print:hidden"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl glass-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden print:hidden"
         >
-          <Plus className="h-6 w-6" aria-hidden="true" />
+          <PlusIcon className="h-6 w-6" aria-hidden="true" />
         </button>
       )}
       {sheet}

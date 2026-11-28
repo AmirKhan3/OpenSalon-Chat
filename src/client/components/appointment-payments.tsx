@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { Trash2 } from "lucide-preact";
+import { TrashIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/components/ui/button";
@@ -112,7 +112,7 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
                     <span className={p.amount + p.tip < 0 ? "font-medium text-destructive" : "font-medium"}>{money(p.amount + p.tip)}</span>
                     {!p.stripe_ref && (
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="Remove this payment" onClick={() => { setRemoving(p); setAsking(true); }}>
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <TrashIcon className="h-3.5 w-3.5" />
                       </Button>
                     )}
                   </li>

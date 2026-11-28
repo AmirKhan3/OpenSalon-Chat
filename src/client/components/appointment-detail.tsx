@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp } from "../context";
-import { ArrowLeft, Trash2, Send, Clock, User, DollarSign } from "lucide-preact";
+import { ArrowLeftIcon, BanknotesIcon, ClockIcon, PaperAirplaneIcon, TrashIcon, UserIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,7 +52,7 @@ export function AppointmentDetail() {
     <div className="space-y-6 p-4 md:p-6">
       <div className="flex min-h-11 items-center gap-2 md:gap-4">
         <Button variant="ghost" size="sm" className="max-md:-ml-2 max-md:px-0" onClick={() => navigate("/appointments")}>
-          <ArrowLeft className="h-4 w-4 md:mr-1" aria-hidden="true" /> <span className="max-md:sr-only">Back</span>
+          <ArrowLeftIcon className="h-4 w-4 md:mr-1" aria-hidden="true" /> <span className="max-md:sr-only">Back</span>
         </Button>
         <h1 className="min-w-0 flex-1 truncate text-[1.65rem] font-medium leading-tight tracking-tight">{apt.identifier}</h1>
         <StatusBadge status={apt.status} />
@@ -76,12 +76,12 @@ export function AppointmentDetail() {
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock className="h-3 w-3" /> Date and time</Label>
+                  <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><ClockIcon className="h-3 w-3" /> Date and time</Label>
                   <p className="text-sm font-medium">{friendlyDate(apt.scheduled_date)}, {formatRange(apt.start_time, apt.end_time)}</p>
                   <Button variant="outline" size="sm" className="px-3" onClick={() => setRescheduling(true)}>Reschedule</Button>
                 </div>
                 <div className="space-y-1">
-                  <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><User className="h-3 w-3" /> Client</Label>
+                  <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><UserIcon className="h-3 w-3" /> Client</Label>
                   <button className="flex min-h-11 items-center text-left text-sm font-medium text-primary hover:underline md:min-h-0" onClick={() => navigate(`/clients/${apt.client_id}`)}>
                     {apt.client_name}
                   </button>
@@ -114,7 +114,7 @@ export function AppointmentDetail() {
                 </div>
               </div>
               <div className="space-y-1">
-                <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><DollarSign className="h-3 w-3" /> Total</Label>
+                <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><BanknotesIcon className="h-3 w-3" /> Total</Label>
                 <p className="text-lg font-medium">${apt.total_price.toFixed(2)}</p>
               </div>
               {apt.notes && (
@@ -165,7 +165,7 @@ export function AppointmentDetail() {
                   onKeyDown={(e) => e.key === "Enter" && handleAddNote()}
                 />
                 <Button variant="outline" size="icon" onClick={handleAddNote}>
-                  <Send className="h-4 w-4" />
+                  <PaperAirplaneIcon className="h-4 w-4" />
                 </Button>
               </div>
               {(!apt.appointment_notes || apt.appointment_notes.length === 0) ? (
@@ -178,7 +178,7 @@ export function AppointmentDetail() {
                       <div className="mt-1 flex items-center justify-between">
                         <span className="text-xs text-muted-foreground">{new Date(note.created_at).toLocaleString()}</span>
                         <Button variant="ghost" aria-label="Delete this note" size="icon" className="h-5 w-5 text-muted-foreground hover:text-destructive" onClick={() => ask({ title: "Delete this note?", text: "You cannot undo this.", action: "Delete note", run: () => deleteAppointmentNote(note.id) })}>
-                          <Trash2 className="h-3 w-3" />
+                          <TrashIcon className="h-3 w-3" />
                         </Button>
                       </div>
                     </div>

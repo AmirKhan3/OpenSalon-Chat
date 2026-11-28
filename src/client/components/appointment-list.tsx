@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { useApp } from "../context";
 import { friendlyDate } from "@/lib/dates";
 import { formatClock } from "@/lib/calendar-slot";
-import { Plus, Search } from "lucide-preact";
+import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,7 +26,7 @@ export function AppointmentList() {
       <div className="flex items-center justify-between">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Appointments</h1>
         <Button size="sm" className="min-h-11 sm:min-h-0" onClick={() => setShowCreate(true)}>
-          <Plus className="mr-1 h-3.5 w-3.5" /> New booking
+          <PlusIcon className="mr-1 h-3.5 w-3.5" /> New booking
         </Button>
       </div>
 
@@ -34,7 +34,7 @@ export function AppointmentList() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="h-11 pl-9 sm:h-9"
             placeholder="Search appointments..."

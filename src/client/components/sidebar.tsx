@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { useApp } from "../context";
-import { Scissors, LayoutDashboard, CalendarDays, Clock, Users, UserCog, Sparkles, Package, LogOut, Settings, Inbox as InboxIcon, Bot, Zap, BarChart3 } from "lucide-preact";
+import { ArrowRightStartOnRectangleIcon, BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, InboxIcon, ScissorsIcon, SparklesIcon, Squares2X2Icon, UsersIcon } from "@heroicons/react/24/outline";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
@@ -22,19 +22,19 @@ export function useInboxCount(): { waiting: number; needsYou: boolean } {
   return count;
 }
 
-const navItems: { view: View; path: string; label: string; icon: typeof LayoutDashboard }[] = [
-  { view: "dashboard", path: "/", label: "Today", icon: LayoutDashboard },
+const navItems: { view: View; path: string; label: string; icon: typeof Squares2X2Icon }[] = [
+  { view: "dashboard", path: "/", label: "Today", icon: Squares2X2Icon },
   { view: "inbox", path: "/inbox", label: "Inbox", icon: InboxIcon },
-  { view: "assistant", path: "/assistant", label: "Assistant", icon: Bot },
-  { view: "automations", path: "/automations", label: "Automations", icon: Zap },
-  { view: "calendar", path: "/calendar", label: "Calendar", icon: CalendarDays },
-  { view: "appointments", path: "/appointments", label: "Appointments", icon: Clock },
-  { view: "clients", path: "/clients", label: "Clients", icon: Users },
-  { view: "staff", path: "/staff", label: "Staff", icon: UserCog },
-  { view: "services", path: "/services", label: "Services", icon: Sparkles },
-  { view: "products", path: "/products", label: "Products", icon: Package },
-  { view: "reports", path: "/reports", label: "Reports", icon: BarChart3 },
-  { view: "settings", path: "/settings", label: "Settings", icon: Settings },
+  { view: "assistant", path: "/assistant", label: "Assistant", icon: ChatBubbleLeftRightIcon },
+  { view: "automations", path: "/automations", label: "Automations", icon: BoltIcon },
+  { view: "calendar", path: "/calendar", label: "Calendar", icon: CalendarDaysIcon },
+  { view: "appointments", path: "/appointments", label: "Appointments", icon: ClockIcon },
+  { view: "clients", path: "/clients", label: "Clients", icon: UsersIcon },
+  { view: "staff", path: "/staff", label: "Staff", icon: IdentificationIcon },
+  { view: "services", path: "/services", label: "Services", icon: SparklesIcon },
+  { view: "products", path: "/products", label: "Products", icon: CubeIcon },
+  { view: "reports", path: "/reports", label: "Reports", icon: ChartBarIcon },
+  { view: "settings", path: "/settings", label: "Settings", icon: Cog6ToothIcon },
 ];
 
 function SidebarContent({ currentView, onNavigate, onLogout }: { currentView: View; onNavigate?: () => void; onLogout?: () => void }) {
@@ -45,7 +45,7 @@ function SidebarContent({ currentView, onNavigate, onLogout }: { currentView: Vi
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 px-4 py-5">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Scissors className="h-4 w-4" />
+          <ScissorsIcon className="h-4 w-4" />
         </div>
         <span className="text-base font-semibold text-sidebar-foreground">Tolly</span>
       </div>
@@ -87,7 +87,7 @@ function SidebarContent({ currentView, onNavigate, onLogout }: { currentView: Vi
             className="flex min-h-11 w-full items-center gap-3 rounded-full px-4 py-2 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0"
             onClick={onLogout}
           >
-            <LogOut className="h-4 w-4" />
+            <ArrowRightStartOnRectangleIcon className="h-4 w-4" />
             Log out
           </button>
         </div>

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { ChevronLeft } from "lucide-preact";
+import { ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { cn } from "@/lib/utils";
 import { useBackCloses } from "../hooks/use-back-closes";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -33,7 +33,7 @@ export function FormPage({ title, description, onClose, footer, className, child
             aria-label="Back"
             className="page-sheet-back h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
           </button>
           <div className="min-w-0 space-y-1.5">
             <DialogTitle className="leading-tight">{title}</DialogTitle>

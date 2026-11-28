@@ -4,7 +4,8 @@
    ship with the app (SIL Open Font License 1.1), so no font host is needed. */
 @import "allo-font/allo.css";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark colors follow the device setting. There is no switch in the app. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
 
 /* Colors
    The palette comes from barbershop photos: charcoal and black-and-white
@@ -20,10 +21,10 @@
    same as --primary below. */
 @theme {
   --color-brand-primary: #3a4a5c;
-  --shadow-soft: 0 1px 2px rgba(48, 33, 20, 0.04), 0 8px 24px rgba(48, 33, 20, 0.07);
-  --shadow-float: 0 2px 6px rgba(48, 33, 20, 0.07), 0 12px 32px rgba(48, 33, 20, 0.13);
-  --shadow-chip: 0 1px 3px rgba(48, 33, 20, 0.1);
-  --shadow-action: 0 6px 20px rgba(40, 52, 63, 0.35);
+  --shadow-soft: 0 1px 2px var(--cast-faint), 0 8px 24px var(--cast-soft);
+  --shadow-float: 0 2px 6px var(--cast-soft), 0 12px 32px var(--cast-float);
+  --shadow-chip: 0 1px 3px var(--cast-chip);
+  --shadow-action: 0 6px 20px var(--cast-action);
   /* Liquid glass. A thin bright rim on top, a faint dark rim below, and a
      wide soft shadow, so the piece reads as a clear slab floating over the
      page. Pressed glass loses most of its lift. */
@@ -94,6 +95,7 @@
 }
 
 :root {
+  color-scheme: light dark;
   /* Surfaces: bone page, white cards, towel-tan wash at the bottom. */
   --background: #fbf8f3;
   --card: #ffffff;
@@ -154,6 +156,13 @@
   --overlay: rgba(20, 15, 11, 0.7);
   --press: rgba(48, 33, 20, 0.1);
 
+  /* Shadows under cards and floating things. */
+  --cast-faint: rgba(48, 33, 20, 0.04);
+  --cast-soft: rgba(48, 33, 20, 0.07);
+  --cast-float: rgba(48, 33, 20, 0.13);
+  --cast-chip: rgba(48, 33, 20, 0.1);
+  --cast-action: rgba(40, 52, 63, 0.35);
+
   /* Status. Each has a strong color, a soft fill, and text for the soft fill. */
   --success: #1e6650; /* bottle green: active, paid, online */
   --success-soft: #dfeee7;
@@ -185,6 +194,95 @@
   --sidebar-accent-foreground: #1d1916;
   --sidebar-border: #e7dfd3;
   --sidebar-ring: #3a4a5c;
+}
+
+/* Dark: the shop after closing. Charcoal walls, the same steel, brass and
+   pole colors, made lighter so they read on a dark page. Follows the device. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-brand-primary: #a9bccf;
+
+    --background: #171411;
+    --card: #211d19;
+    --popover: #26221e;
+    --wash: #0f0d0b;
+    --muted: #2b2621;
+    --secondary: #2b2621;
+    --accent: #302a25;
+    --bubble: #33414f;
+
+    --foreground: #f3ede4;
+    --card-foreground: #f3ede4;
+    --popover-foreground: #f3ede4;
+    --secondary-foreground: #f3ede4;
+    --accent-foreground: #f3ede4;
+    --muted-foreground: #b5a999;
+
+    --glass-fill: rgba(48, 43, 38, 0.6);
+    --glass-fill-thick: rgba(40, 36, 32, 0.86);
+    --glass-fill-btn: rgba(66, 60, 54, 0.5);
+    --glass-fill-solid: #26221e;
+    --glass-glint: rgba(255, 255, 255, 0.16);
+    --glass-edge: rgba(255, 255, 255, 0.05);
+    --glass-rim: rgba(0, 0, 0, 0.3);
+    --glass-outline: rgba(255, 255, 255, 0.08);
+    --glass-cast: rgba(0, 0, 0, 0.55);
+    --glass-cast-near: rgba(0, 0, 0, 0.3);
+    --glass-glare: rgba(255, 255, 255, 0.08);
+    --glass-tint: rgba(169, 188, 207, 0.9);
+    --glass-tint-foreground: #14181d;
+    --glass-tint-glint: rgba(255, 255, 255, 0.55);
+    --glass-tint-edge: rgba(255, 255, 255, 0.16);
+    --glass-tint-rim: rgba(13, 14, 16, 0.25);
+    --glass-tint-glare: rgba(255, 255, 255, 0.2);
+    --glass-tint-cast: rgba(0, 0, 0, 0.5);
+
+    --primary: #a9bccf;
+    --primary-strong: #8ea3b9;
+    --primary-foreground: #14181d;
+    --ring: #a9bccf;
+
+    --border: #37312b;
+    --input: #473f37;
+    --hairline: rgba(255, 255, 255, 0.07);
+    --overlay: rgba(0, 0, 0, 0.7);
+    --press: rgba(255, 255, 255, 0.1);
+
+    --cast-faint: rgba(0, 0, 0, 0.2);
+    --cast-soft: rgba(0, 0, 0, 0.28);
+    --cast-float: rgba(0, 0, 0, 0.45);
+    --cast-chip: rgba(0, 0, 0, 0.4);
+    --cast-action: rgba(0, 0, 0, 0.45);
+
+    --success: #62c2a0;
+    --success-soft: #17362c;
+    --success-foreground: #a3dfc8;
+    --warning: #e0b455;
+    --warning-soft: #3a2e12;
+    --warning-border: #6e5820;
+    --warning-foreground: #f0d490;
+    --danger: #f07a70;
+    --danger-soft: #43201d;
+    --danger-foreground: #f8b6af;
+    --info: #82abe8;
+    --info-soft: #1b2a43;
+    --info-foreground: #b8cff3;
+    --destructive-foreground: #230d0b;
+
+    --chart-1: #a9bccf;
+    --chart-2: #62c2a0;
+    --chart-3: #82abe8;
+    --chart-4: #d9a94a;
+    --chart-5: #f07a70;
+    --sidebar: #1c1815;
+    --sidebar-foreground: #f3ede4;
+    --sidebar-primary: #a9bccf;
+    --sidebar-primary-foreground: #14181d;
+    --sidebar-accent: #2e2823;
+    --sidebar-accent-foreground: #f3ede4;
+    --sidebar-border: #37312b;
+    --sidebar-ring: #a9bccf;
+  }
 }
 
 /* Liquid glass, after Apple's material of the same name. Built with a

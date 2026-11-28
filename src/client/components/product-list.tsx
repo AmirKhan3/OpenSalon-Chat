@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { useApp } from "../context";
-import { Plus, Search, AlertTriangle } from "lucide-preact";
+import { ExclamationTriangleIcon, MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,7 +32,7 @@ export function ProductList() {
       <div className="flex items-center justify-between">
         <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Products</h1>
         <Button size="sm" className="min-h-11 sm:min-h-0" onClick={() => setShowCreate(true)}>
-          <Plus className="mr-1 h-3.5 w-3.5" /> Add Product
+          <PlusIcon className="mr-1 h-3.5 w-3.5" /> Add Product
         </Button>
       </div>
 
@@ -41,7 +41,7 @@ export function ProductList() {
       {sheet}
 
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="h-11 pl-9 sm:h-9" placeholder="Search products..." value={productsSearch} onInput={(e) => setProductsSearch((e.target as HTMLInputElement).value)} />
       </div>
 
@@ -70,7 +70,7 @@ export function ProductList() {
                 <div className="mt-3 grid grid-cols-3 gap-3 text-sm">
                   <div><p className="text-xs text-muted-foreground">Price</p><p className="font-medium tabular-nums">${p.price.toFixed(2)}</p></div>
                   <div><p className="text-xs text-muted-foreground">Cost</p><p className="tabular-nums">${p.cost.toFixed(2)}</p></div>
-                  <div><p className="text-xs text-muted-foreground">Stock</p><p className="flex items-center gap-1 font-medium tabular-nums">{p.stock <= p.low_stock_alert && <AlertTriangle className="h-3.5 w-3.5 text-warning" />}{p.stock}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Stock</p><p className="flex items-center gap-1 font-medium tabular-nums">{p.stock <= p.low_stock_alert && <ExclamationTriangleIcon className="h-3.5 w-3.5 text-warning" />}{p.stock}</p></div>
                 </div>
               </div>
             ))}
@@ -107,7 +107,7 @@ export function ProductList() {
                   <TableCell className="text-center">
                     <span className="flex items-center justify-center gap-1">
                       {p.stock <= p.low_stock_alert && (
-                        <AlertTriangle className="h-3.5 w-3.5 text-warning" />
+                        <ExclamationTriangleIcon className="h-3.5 w-3.5 text-warning" />
                       )}
                       <span className={p.stock <= p.low_stock_alert ? "font-medium text-warning" : ""}>{p.stock}</span>
                     </span>

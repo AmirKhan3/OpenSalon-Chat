@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { CalendarPlus, Clock, MapPin } from "lucide-preact";
+import { CalendarDaysIcon, ClockIcon, MapPinIcon } from "@heroicons/react/24/outline";
 import { request, type BookingData } from "./api";
 import { Notice, Page, PrimaryButton } from "./app";
 import { formatPrice, formatTime, longDate } from "./dates";
@@ -89,7 +89,7 @@ export function ManagePage({ token }: { token: string }) {
           <span className={`inline-block rounded-full border px-3 py-1 text-xs font-medium ${status.tone}`}>{status.label}</span>
           <h1 className="mt-3 font-display text-3xl text-cream">{longDate(booking.date)}</h1>
           <p className="mt-1 flex items-center gap-1.5 text-dim">
-            <Clock className="h-4 w-4" aria-hidden="true" />
+            <ClockIcon className="h-4 w-4" aria-hidden="true" />
             {formatTime(booking.start_time)} to {formatTime(booking.end_time)}{booking.barber ? ` with ${booking.barber}` : ""}
           </p>
         </div>
@@ -111,7 +111,7 @@ export function ManagePage({ token }: { token: string }) {
             {prepay.status === "due" && <li className="flex justify-between text-dim"><span>Pre-pay to book</span><span>{paid}</span></li>}
           </ul>
           <p className="mt-3 flex justify-between text-dim"><span>Booking</span><span>{booking.reference}</span></p>
-          {shop.address && <p className="mt-2 flex items-start gap-1.5 text-dim"><MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{shop.address}</p>}
+          {shop.address && <p className="mt-2 flex items-start gap-1.5 text-dim"><MapPinIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{shop.address}</p>}
         </div>
 
         {["booked", "confirmed", "pending"].includes(booking.status) && (
@@ -120,7 +120,7 @@ export function ManagePage({ token }: { token: string }) {
             className={`rounded-xl border p-4 ${fromCalendarLink ? "border-brass bg-brass/10" : "border-line bg-panel"}`}
           >
             <p className="flex items-center gap-1.5 text-sm font-medium text-cream">
-              <CalendarPlus className="h-4 w-4" aria-hidden="true" />Add to your calendar
+              <CalendarDaysIcon className="h-4 w-4" aria-hidden="true" />Add to your calendar
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <a href={`${path}/calendar.ics`} className="flex min-h-12 items-center justify-center rounded-xl border border-line text-sm font-medium text-cream hover:border-brass">

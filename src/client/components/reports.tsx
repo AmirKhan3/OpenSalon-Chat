@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { Download, Printer } from "lucide-preact";
+import { ArrowDownTrayIcon, PrinterIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/components/ui/button";
@@ -165,10 +165,10 @@ export function ReportsPage() {
             </p>
             <div className="flex gap-2 print:hidden">
               <Button asChild variant="outline" size="sm">
-                <a href={`/api/reports/income.csv?${range}`} download><Download className="mr-1 h-3.5 w-3.5" /> Download CSV</a>
+                <a href={`/api/reports/income.csv?${range}`} download><ArrowDownTrayIcon className="mr-1 h-3.5 w-3.5" /> Download CSV</a>
               </Button>
               <Button variant="outline" size="sm" onClick={() => window.print()}>
-                <Printer className="mr-1 h-3.5 w-3.5" /> Print / save as PDF
+                <PrinterIcon className="mr-1 h-3.5 w-3.5" /> Print / save as PDF
               </Button>
             </div>
           </div>
