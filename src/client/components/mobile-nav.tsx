@@ -54,9 +54,10 @@ export function MobileNav({ screen }: { screen: View }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-30 flex justify-center md:hidden print:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-30 flex justify-center px-4 md:hidden print:hidden"
     >
-      <div className="pointer-events-auto flex gap-1 rounded-full glass p-1.5">
+      {/* The bar runs the width of the screen so each tab is a wide target. */}
+      <div className="pointer-events-auto flex w-full max-w-md gap-1 rounded-full glass p-1.5">
         {PHONE_TABS.map((tab) => {
           const on = tab.key === active;
           // The tab you are on is filled in. The others are outlines.
@@ -74,7 +75,7 @@ export function MobileNav({ screen }: { screen: View }) {
               // Keyboard and screen readers send only a click.
               onClick={() => { if (location.pathname !== tab.path) navigate(tab.path); }}
               className={cn(
-                "relative flex h-12 w-[3.4rem] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex h-12 min-w-0 flex-1 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 on ? "bg-card/80 text-foreground shadow-chip" : "text-muted-foreground active:bg-press",
               )}
             >
@@ -82,7 +83,7 @@ export function MobileNav({ screen }: { screen: View }) {
               {badge > 0 && (
                 <span
                   className={cn(
-                    "absolute right-1.5 top-1 flex h-[1.15rem] min-w-[1.15rem] items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-none text-primary-foreground",
+                    "absolute left-1/2 top-1 ml-1.5 flex h-[1.15rem] min-w-[1.15rem] items-center justify-center rounded-full px-1 text-[11px] font-semibold leading-none text-primary-foreground",
                     inbox.needsYou ? "bg-danger" : "bg-primary",
                   )}
                   aria-hidden="true"
