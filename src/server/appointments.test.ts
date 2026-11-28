@@ -151,6 +151,50 @@ test("blocked time reports every clash and requires an explicit override", async
   assert.ok(schema.body.paths["/api/blocked-slots"].post.responses[409]);
 });
 
+test("a blocked time can be moved, resized and given to another barber", async (t) => {
+  const { call, create, db } = await setup(t);
+  await call("POST", "/api/blocked-slots", { staff_id: 1, blocked_date: "2026-09-14", start_time: "12:00", end_time: "13:00", reason: "Lunch" });
+  const id = (await db.prepare("SELECT id FROM blocked_slots").get())!.id;
+  const move = (patch: object) => call("PUT", `/api/blocked-slots/${id}`, patch);
+  const row = () => db.prepare("SELECT staff_id, blocked_date, start_time, end_time, reason FROM blocked_slots WHERE id = ?").get(id);
+
+  // It may overlap where it was before: it does not get in its own way.
+  assert.equal((await move({ start_time: "12:30", end_time: "13:30" })).status, 200);
+  assert.deepEqual(await row(), { staff_id: 1, blocked_date: "2026-09-14", start_time: "12:30", end_time: "13:30", reason: "Lunch" });
+
+  assert.equal((await move({ staff_id: 2, blocked_date: "2026-09-15", end_time: "14:00" })).status, 200);
+  assert.deepEqual(await row(), { staff_id: 2, blocked_date: "2026-09-15", start_time: "12:30", end_time: "14:00", reason: "Lunch" });
+
+  // A booking in the way stops the move, until the barber says to go ahead.
+  await create({ staff_id: 2, scheduled_date: "2026-09-15", start_time: "09:00" });
+  const clash = await move({ start_time: "09:30", end_time: "10:30" });
+  assert.equal(clash.status, 409);
+  assert.equal(clash.body.conflicts[0].kind, "appointment");
+  assert.equal((await row()).start_time, "12:30");
+  assert.equal((await move({ start_time: "09:30", end_time: "10:30", allow_conflict: true })).status, 200);
+  assert.equal((await row()).start_time, "09:30");
+
+  // Another block in the way stops it too.
+  await db.prepare("INSERT INTO blocked_slots (staff_id, blocked_date, start_time, end_time, reason) VALUES (2, '2026-09-15', '15:00', '16:00', 'Break')").run();
+  assert.equal((await move({ start_time: "15:30", end_time: "16:30" })).status, 409);
+});
+
+test("moving a blocked time rejects bad input", async (t) => {
+  const { call, db } = await setup(t);
+  await call("POST", "/api/blocked-slots", { staff_id: 1, blocked_date: "2026-09-14", start_time: "12:00", end_time: "13:00" });
+  const id = (await db.prepare("SELECT id FROM blocked_slots").get())!.id;
+  const move = (patch: object, target = id) => call("PUT", `/api/blocked-slots/${target}`, patch);
+
+  assert.equal((await move({ start_time: "14:00" })).status, 400, "ends before it starts");
+  assert.equal((await move({ start_time: "noon" })).status, 400);
+  assert.equal((await move({ blocked_date: "tomorrow" })).status, 400);
+  assert.equal((await move({ staff_id: 999 })).status, 400);
+  assert.equal((await move({ start_time: "09:00" }, 4242)).status, 404);
+  // A day of a repeating block has a negative id and no row of its own.
+  assert.equal((await move({ start_time: "09:00" }, -100123)).status, 400);
+  assert.deepEqual(await db.prepare("SELECT start_time, end_time FROM blocked_slots WHERE id = ?").get(id), { start_time: "12:00", end_time: "13:00" });
+});
+
 test("blocked time may sit directly beside an appointment", async (t) => {
   const { call, create } = await setup(t);
   await create({ start_time: "12:00" });

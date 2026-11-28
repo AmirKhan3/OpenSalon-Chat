@@ -203,3 +203,41 @@ test("Tolly blocks lunch every day with one call, and can open one day or remove
   assert.equal((await use("get_schedule", { date: WED })).blocked.length, 0);
   assert.match((await use("remove_repeating_block", { repeating_block_id: done.repeating_block_id })).error, /no repeating block/);
 });
+
+test("one day of a repeating block gets a new time, and a booking in the way is asked about first", async () => {
+  const made = await call("POST", "/api/block-rules", lunch());
+  const rule = made.body.id;
+  await visit(TUE, "13:00", "13:30");
+  const day = (extra: object = {}) => ({ date: TUE, blocked_date: TUE, start_time: "12:30", end_time: "13:30", ...extra });
+
+  // A booking is in the way: nothing changes, and the day is still part of the repeating block.
+  const clash = await call("POST", `/api/block-rules/${rule}/move-day`, day());
+  assert.equal(clash.status, 409);
+  assert.equal(clash.body.conflicts.length, 1);
+  assert.equal((await db.query("SELECT * FROM block_rule_skips")).length, 0);
+  assert.equal((await db.query("SELECT * FROM blocked_slots")).length, 0);
+
+  // A bad request also changes nothing.
+  assert.equal((await call("POST", `/api/block-rules/${rule}/move-day`, day({ end_time: "12:00" }))).status, 400);
+  assert.equal((await call("POST", `/api/block-rules/${rule}/move-day`, day({ date: SAT }))).status, 400);
+  assert.equal((await call("POST", `/api/block-rules/${rule}/move-day`, day({ staff_id: 999 }))).status, 400);
+  assert.equal((await call("POST", "/api/block-rules/999/move-day", day())).status, 404);
+  assert.equal((await db.query("SELECT * FROM block_rule_skips")).length, 0);
+
+  // The day's own old time does not count as in the way.
+  const free = await call("POST", `/api/block-rules/${rule}/move-day`, day({ start_time: "12:15", end_time: "13:00" }));
+  assert.equal(free.status, 200);
+  const cal = await call("GET", `/api/calendar?start=${MON}&end=${SUN}`);
+  assert.equal(cal.body.blocked_slots.length, 5);
+  const single = cal.body.blocked_slots.find((b: any) => b.blocked_date === TUE);
+  assert.deepEqual([single.rule_id, single.start_time, single.end_time], [null, "12:15", "13:00"]);
+
+  // A second tap on the same day does not make a second block.
+  assert.equal((await call("POST", `/api/block-rules/${rule}/move-day`, day({ start_time: "12:15", end_time: "13:00" }))).status, 400);
+  assert.equal((await db.query("SELECT * FROM blocked_slots")).length, 1);
+
+  // "Change anyway" saves over the booking.
+  const forced = await call("POST", `/api/block-rules/${rule}/move-day`, { date: WED, blocked_date: TUE, start_time: "13:00", end_time: "13:30", allow_conflict: true });
+  assert.equal(forced.status, 200);
+  assert.equal((await db.query("SELECT * FROM blocked_slots")).length, 2);
+});

@@ -229,6 +229,11 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     await fetchCalendar(calendarDate);
   }, [calendarDate, fetchCalendar]);
 
+  const updateBlockedSlot = useCallback(async (id: number, data: { staff_id?: number; blocked_date?: string; start_time?: string; end_time?: string; allow_conflict?: boolean }) => {
+    await api("PUT", `/api/blocked-slots/${id}`, data);
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
   const deleteBlockedSlot = useCallback(async (id: number) => {
     await api("DELETE", `/api/blocked-slots/${id}`);
     await fetchCalendar(calendarDate);
@@ -248,6 +253,12 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
 
   const skipBlockRuleDate = useCallback(async (id: number, date: string) => {
     await api("POST", `/api/block-rules/${id}/skip`, { date });
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
+  // One day of a repeating block gets a new time. The server checks first, so a refusal changes nothing.
+  const moveBlockRuleDay = useCallback(async (id: number, data: { date: string; blocked_date: string; start_time: string; end_time: string; staff_id?: number; allow_conflict?: boolean }) => {
+    await api("POST", `/api/block-rules/${id}/move-day`, data);
     await fetchCalendar(calendarDate);
   }, [calendarDate, fetchCalendar]);
 
@@ -365,7 +376,7 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     addAppointment, updateAppointment, deleteAppointment,
     selectedAppointment, selectAppointment, addAppointmentNote, deleteAppointmentNote,
     calendarAppointments, calendarBlocked, calendarDate, setCalendarDate, calendarView, setCalendarView,
-    addBlockedSlot, deleteBlockedSlot, addBlockRule, deleteBlockRule, skipBlockRuleDate,
+    addBlockedSlot, updateBlockedSlot, deleteBlockedSlot, addBlockRule, deleteBlockRule, skipBlockRuleDate, moveBlockRuleDay,
     clients, clientsPag, setClientsPage, clientsSearch, setClientsSearch,
     addClient, createClient, updateClient, deleteClient,
     selectedClient, selectedClientAppointments, selectClient,

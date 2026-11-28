@@ -12,10 +12,10 @@ import { registerAutomationRoutes } from "./automations.js";
 import { registerCalendarRoutes } from "./calendar.js";
 import { registerPaymentRoutes } from "./paymentroutes.js";
 import { emitBookingEvent } from "./events.js";
-import { shopNow, utcStamp } from "./shoptime.js";
+import { isValidDate, shopNow, utcStamp } from "./shoptime.js";
 import {
   blockRuleProblem, blockedBetween, bookingsUnderRule, createBlockRule, deleteBlockRule, getBlockRule,
-  listBlockRules, sameBlockRule, skipBlockRuleDate,
+  listBlockRules, occurrenceId, ruleDates, sameBlockRule, skipBlockRuleDate,
 } from "./blocks.js";
 import { registerPublicRoutes } from "./public.js";
 import { registerStripeRoutes, settlePrepayOnStaffChange } from "./prepay.js";
@@ -1115,6 +1115,67 @@ app.openapi(createBlockedSlot, async (c) => {
   return c.json({ ok: true }, 201);
 });
 
+const updateBlockedSlot = createRoute({
+  method: "put",
+  path: "/api/blocked-slots/{id}",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: z.object({
+      staff_id: z.number().int().optional(),
+      blocked_date: z.string().optional(),
+      start_time: z.string().optional(),
+      end_time: z.string().optional(),
+      reason: z.string().optional(),
+      allow_conflict: z.boolean().optional().openapi({
+        description: "Move the block even though it overlaps an appointment or another blocked slot.",
+      }),
+    }) } } },
+  },
+  responses: {
+    200: { description: "Updated", content: { "application/json": { schema: OkSchema } } },
+    400: { description: "Invalid times", content: { "application/json": { schema: ErrorSchema } } },
+    404: { description: "Not found", content: { "application/json": { schema: ErrorSchema } } },
+    409: { description: "Staff member already has an appointment or blocked time", content: { "application/json": { schema: ConflictSchema } } },
+  },
+});
+
+// Moves or resizes one blocked time. A day of a repeating block has no row here, so it is not found.
+app.openapi(updateBlockedSlot, async (c) => {
+  const id = Number(c.req.valid("param").id);
+  const { allow_conflict, ...body } = c.req.valid("json");
+  const existing = await get<{ staff_id: number; blocked_date: string; start_time: string; end_time: string; reason: string | null }>(
+    "SELECT staff_id, blocked_date, start_time, end_time, reason FROM blocked_slots WHERE id = ?", [id],
+  );
+  if (!existing) return c.json({ error: "Blocked time not found" }, 404);
+
+  const next = {
+    staff_id: body.staff_id ?? existing.staff_id,
+    blocked_date: body.blocked_date ?? existing.blocked_date,
+    start_time: body.start_time ?? existing.start_time,
+    end_time: body.end_time ?? existing.end_time,
+    reason: body.reason ?? existing.reason ?? "",
+  };
+  const start = toMinutes(next.start_time);
+  const end = toMinutes(next.end_time);
+  if (start === null || end === null) return c.json({ error: "Times must be HH:MM" }, 400);
+  if (end <= start) return c.json({ error: "Blocked time must end after it starts on the same day" }, 400);
+  if (!isValidDate(next.blocked_date)) return c.json({ error: "The date must look like 2026-03-02" }, 400);
+  if (!(await get("SELECT id FROM staff WHERE id = ?", [next.staff_id]))) return c.json({ error: "Staff member not found" }, 400);
+
+  if (!allow_conflict) {
+    const conflicts = findConflicts(next.start_time, next.end_time, await busyFor(next.staff_id, next.blocked_date, undefined, id));
+    if (conflicts.length > 0) {
+      return c.json({ error: describeConflicts(await staffName(next.staff_id), conflicts, "block"), conflicts }, 409);
+    }
+  }
+
+  await run(
+    "UPDATE blocked_slots SET staff_id = ?, blocked_date = ?, start_time = ?, end_time = ?, reason = ? WHERE id = ?",
+    [next.staff_id, next.blocked_date, next.start_time, next.end_time, next.reason, id],
+  );
+  return c.json({ ok: true }, 200);
+});
+
 const deleteBlockedSlot = createRoute({
   method: "delete",
   path: "/api/blocked-slots/{id}",
@@ -1221,6 +1282,67 @@ app.openapi(skipBlockRuleRoute, async (c) => {
   const rule = await getBlockRule(Number(c.req.valid("param").id));
   if (!rule) return c.json({ error: "This repeating block is gone." }, 404);
   if (!(await skipBlockRuleDate(rule, c.req.valid("json").date))) return c.json({ error: "The block is not on that day." }, 400);
+  return c.json({ ok: true }, 200);
+});
+
+const moveBlockRuleDayRoute = createRoute({
+  method: "post",
+  path: "/api/block-rules/{id}/move-day",
+  request: {
+    params: IdParam,
+    body: { content: { "application/json": { schema: z.object({
+      date: z.string().openapi({ description: "The day of the repeating block that changes." }),
+      blocked_date: z.string(),
+      start_time: z.string(),
+      end_time: z.string(),
+      staff_id: z.number().int().optional(),
+      allow_conflict: z.boolean().optional().openapi({
+        description: "Save the new time even though it overlaps an appointment or another blocked slot.",
+      }),
+    }) } } },
+  },
+  responses: {
+    200: { description: "That one day has a new time. The other days stay the same.", content: { "application/json": { schema: OkSchema } } },
+    400: { description: "Invalid times, or the block is not on that day", content: { "application/json": { schema: ErrorSchema } } },
+    404: { description: "Not found", content: { "application/json": { schema: ErrorSchema } } },
+    409: { description: "Staff member already has an appointment or blocked time", content: { "application/json": { schema: ConflictSchema } } },
+  },
+});
+
+// Changes one day of a repeating block: that day leaves the rule and becomes a single block.
+// Everything is checked before anything is saved, so a refusal leaves the day as it was.
+app.openapi(moveBlockRuleDayRoute, async (c) => {
+  const rule = await getBlockRule(Number(c.req.valid("param").id));
+  if (!rule) return c.json({ error: "This repeating block is gone." }, 404);
+  const { allow_conflict, date, ...body } = c.req.valid("json");
+  if (!isValidDate(date) || !ruleDates(rule, date, date).includes(date)) return c.json({ error: "The block is not on that day." }, 400);
+  // A second tap, or an old screen: the day was already changed or opened, so it is not made twice.
+  if (await get("SELECT rule_id FROM block_rule_skips WHERE rule_id = ? AND skip_date = ?", [rule.id, date])) {
+    return c.json({ error: "That day was already changed. Pull the calendar again." }, 400);
+  }
+  const staffId = body.staff_id ?? rule.staff_id;
+  const start = toMinutes(body.start_time);
+  const end = toMinutes(body.end_time);
+  if (start === null || end === null) return c.json({ error: "Times must be HH:MM" }, 400);
+  if (end <= start) return c.json({ error: "Blocked time must end after it starts on the same day" }, 400);
+  if (!isValidDate(body.blocked_date)) return c.json({ error: "The date must look like 2026-03-02" }, 400);
+  if (!(await get("SELECT id FROM staff WHERE id = ?", [staffId]))) return c.json({ error: "Staff member not found" }, 400);
+
+  if (!allow_conflict) {
+    // The day that moves does not get in its own way.
+    const busy = await busyFor(staffId, body.blocked_date, undefined, occurrenceId(rule.id, date));
+    const conflicts = findConflicts(body.start_time, body.end_time, busy);
+    if (conflicts.length > 0) {
+      return c.json({ error: describeConflicts(await staffName(staffId), conflicts, "block"), conflicts }, 409);
+    }
+  }
+
+  // The new block is saved first. If the second step fails, the time is still blocked, not lost.
+  await run(
+    "INSERT INTO blocked_slots (staff_id, blocked_date, start_time, end_time, reason) VALUES (?, ?, ?, ?, ?)",
+    [staffId, body.blocked_date, body.start_time, body.end_time, rule.reason || ""],
+  );
+  await skipBlockRuleDate(rule, date);
   return c.json({ ok: true }, 200);
 });
 

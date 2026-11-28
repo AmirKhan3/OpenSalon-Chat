@@ -52,3 +52,42 @@ function luminance(hex: string): number {
     .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+/** A stretch of the day, in minutes after midnight. */
+export interface MinuteRange { start: number; end: number }
+
+/** The minute of the day under a pointer, not rounded. */
+export function pointerMinutes(offsetY: number, height: number, dayStart: number, dayEnd: number): number {
+  if (height <= 0 || dayEnd <= dayStart) return dayStart;
+  const ratio = Math.min(1, Math.max(0, offsetY / height));
+  return dayStart + ratio * (dayEnd - dayStart);
+}
+
+const snap = (minutes: number, interval: number) => Math.round(minutes / interval) * interval;
+
+/** A dragged item: it keeps its length, lands on a slot line, and stays inside the day. */
+export function moveRange(start: number, length: number, dayStart: number, dayEnd: number, interval = 15): MinuteRange {
+  const size = Math.min(Math.max(length, interval), dayEnd - dayStart);
+  const from = Math.min(dayEnd - size, Math.max(dayStart, snap(start, interval)));
+  return { start: from, end: from + size };
+}
+
+/** A dragged bottom edge: the start stays, and the item is never shorter than one slot. */
+export function resizeRange(start: number, pointer: number, dayEnd: number, interval = 15): MinuteRange {
+  const end = Math.min(dayEnd, Math.max(start + interval, snap(pointer, interval)));
+  return { start, end: Math.max(end, start + 1) };
+}
+
+/**
+ * A new stretch drawn from where the finger went down. It starts as `first`
+ * minutes long, grows as the pointer moves down, and turns upward when the
+ * pointer goes above the first slot.
+ */
+export function drawRange(anchor: number, pointer: number, dayStart: number, dayEnd: number, interval = 15, first = 30): MinuteRange {
+  const top = Math.min(dayEnd - interval, Math.max(dayStart, Math.floor(anchor / interval) * interval));
+  if (pointer < top) {
+    return { start: Math.max(dayStart, Math.min(top - interval, snap(pointer, interval))), end: top + interval };
+  }
+  const end = Math.max(top + first, snap(pointer, interval));
+  return { start: top, end: Math.max(top + interval, Math.min(dayEnd, end)) };
+}

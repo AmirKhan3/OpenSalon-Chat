@@ -12,7 +12,7 @@ import { CreateAppointment } from "./create-appointment";
 import { cn } from "@/lib/utils";
 import { packLanes } from "@/lib/overlap";
 import { monthGrid, parseDate, shiftDate, shiftMonth, today, weekOf } from "@/lib/dates";
-import { calendarSlotMinutes, formatCalendarTime, formatClock, formatRange, inkOn } from "@/lib/calendar-slot";
+import { calendarSlotMinutes, drawRange, formatCalendarTime, formatClock, formatRange, inkOn, moveRange, pointerMinutes, resizeRange } from "@/lib/calendar-slot";
 import { conflictsFrom, describeConflict, type Conflict } from "@/lib/conflicts";
 import { downloadDaySheet } from "@/lib/day-sheet";
 import { agendaDays, CALENDAR_VIEWS, rangeLabel, SCHEDULE_DAYS, viewDays, viewStep, type CalendarViewKind } from "@/lib/calendar-views";
@@ -32,6 +32,34 @@ const VIEW_ICONS: Record<CalendarViewKind, ViewIconKind> = {
 
 /** One column of the timeline: a staff member's day, the bookings with no staff, or a whole day. */
 interface Column { key: string; date: string; staffId: number | null; name: string; color: string; appointments: Appointment[]; blocked: BlockedSlot[] }
+
+/** A press-and-drag on the timeline: a new stretch, a moved item, or a pulled bottom edge. */
+interface Drag {
+  kind: "new" | "move" | "resize";
+  touch: boolean;
+  pointerId: number;
+  x: number;
+  y: number;
+  /** False until the long press (touch) or the first few pixels (mouse). */
+  active: boolean;
+  timer: number | null;
+  columnKey: string;
+  itemKey: string | null;
+  appointment: Appointment | null;
+  block: BlockedSlot | null;
+  /** The item as it was, in minutes of the day. */
+  start: number;
+  end: number;
+  /** Move: how far below the item's top the pointer took hold. New: where the pointer went down. */
+  grab: number;
+}
+
+/** What the drag would do if the pointer let go now. */
+interface Ghost { columnKey: string; start: number; end: number; itemKey: string | null }
+
+const LONG_PRESS_MS = 450;
+/** Bookings that are over cannot be dragged. */
+const FIXED_STATUSES = ["completed", "cancelled", "no_show"];
 
 function minutesNow(): number {
   const now = new Date();
@@ -84,7 +112,7 @@ export function CalendarView() {
   const {
     calendarAppointments, calendarBlocked, calendarDate, setCalendarDate,
     calendarView, setCalendarView,
-    staffLookup, navigate, deleteBlockedSlot, addBlockedSlot, deleteBlockRule, skipBlockRuleDate, setError,
+    staffLookup, navigate, deleteBlockedSlot, addBlockedSlot, updateBlockedSlot, updateAppointment, deleteBlockRule, skipBlockRuleDate, moveBlockRuleDay, setError,
   } = useApp();
   const solo = soloBarber(staffLookup);
   const [showViews, setShowViews] = useState(false);
@@ -253,6 +281,244 @@ export function CalendarView() {
   const showNames = !manyDays && (columns.length > 1 || columns[0]?.staffId === null);
   const showHead = manyDays || showNames;
   const agenda = calendarView === "schedule" ? agendaDays(days, calendarAppointments, calendarBlocked) : [];
+
+
+  // Press and drag on the timeline, like Google Calendar: hold empty time to draw a new
+  // stretch, hold an item to move it, hold its bottom edge to make it longer or shorter.
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
+  const drag = useRef<Drag | null>(null);
+  const [ghost, setGhostState] = useState<Ghost | null>(null);
+  const ghostRef = useRef<Ghost | null>(null);
+  const setGhost = (next: Ghost | null) => { ghostRef.current = next; setGhostState(next); };
+  const lastPointer = useRef({ x: 0, y: 0 });
+  const scrollTimer = useRef<number | null>(null);
+  /** A drag ends with a click on the same spot. This says until when to ignore it. */
+  const ignoreClickUntil = useRef(0);
+  // The window listeners stay the same from press to release, and call the newest code.
+  const live = useRef({ move: (_: PointerEvent) => {}, up: (_: PointerEvent) => {}, cancel: (_: PointerEvent) => {}, tick: () => {} });
+  const listeners = useRef({
+    move: (e: PointerEvent) => live.current.move(e),
+    up: (e: PointerEvent) => live.current.up(e),
+    cancel: (e: PointerEvent) => live.current.cancel(e),
+  }).current;
+
+  const timelineOf = (key: string) =>
+    [...(scroller.current?.querySelectorAll<HTMLElement>("[data-calendar-column]") ?? [])].find((el) => el.dataset.calendarColumn === key) ?? null;
+
+  const clearDrag = () => {
+    const d = drag.current;
+    if (d?.timer != null) window.clearTimeout(d.timer);
+    if (scrollTimer.current !== null) { window.clearInterval(scrollTimer.current); scrollTimer.current = null; }
+    drag.current = null;
+    window.removeEventListener("pointermove", listeners.move);
+    window.removeEventListener("pointerup", listeners.up);
+    window.removeEventListener("pointercancel", listeners.cancel);
+  };
+  const stopDrag = () => { clearDrag(); setGhost(null); };
+
+  const ghostAt = (d: Drag, x: number, y: number): Ghost | null => {
+    let key = d.columnKey;
+    if (d.kind === "move") {
+      // Several days: the item can go to another day. One day: to another barber.
+      for (const el of scroller.current?.querySelectorAll<HTMLElement>("[data-calendar-column]") ?? []) {
+        const box = el.getBoundingClientRect();
+        const column = columnsRef.current.find((c) => c.key === el.dataset.calendarColumn);
+        if (column && x >= box.left && x < box.right && (manyDays || column.staffId !== null)) key = column.key;
+      }
+    }
+    const el = timelineOf(key);
+    if (!el) return null;
+    const box = el.getBoundingClientRect();
+    const at = pointerMinutes(y - box.top, box.height, dayStart, dayEnd);
+    const range = d.kind === "new" ? drawRange(d.grab, at, dayStart, dayEnd)
+      : d.kind === "move" ? moveRange(at - d.grab, d.end - d.start, dayStart, dayEnd)
+      : resizeRange(d.start, at, dayEnd);
+    return { columnKey: key, itemKey: d.itemKey, ...range };
+  };
+
+  const activateDrag = () => {
+    const d = drag.current;
+    if (!d || d.active) return;
+    d.active = true;
+    d.timer = null;
+    if (d.touch) { try { navigator.vibrate?.(10); } catch { /* Not every phone can buzz. */ } }
+    setGhost(ghostAt(d, lastPointer.current.x, lastPointer.current.y));
+  };
+
+  /** How far to scroll on each tick while the pointer is held near the top or bottom edge. */
+  const edgeStep = (d: Drag): number => {
+    const box = scroller.current;
+    if (!box) return 0;
+    const rect = box.getBoundingClientRect();
+    const y = lastPointer.current.y;
+    const bottom = Math.min(rect.bottom, window.innerHeight - (d.touch ? 96 : 0)) - 48;
+    return y > bottom ? 10 : y < rect.top + 80 ? -10 : 0;
+  };
+
+  const failed = (err: unknown) => setError(err instanceof Error ? err.message : "That did not work. Try again.");
+  /** Saves a drag. When the time is taken, it asks before going ahead anyway. */
+  const saveDrag = async (attempt: (allowConflict: boolean) => Promise<void>, anyway: string) => {
+    try {
+      await attempt(false);
+      setError(null);
+    } catch (err) {
+      const clashes = conflictsFrom(err);
+      if (!clashes) { failed(err); return; }
+      const text = clashes.length ? `Already there: ${clashes.map(describeConflict).join(", ")}.` : "Something else is already there.";
+      ask({ title: "That time is not free", text, action: anyway, destructive: false, run: () => attempt(true) });
+    }
+  };
+
+  const commitDrag = (d: Drag, g: Ghost) => {
+    const column = columnsRef.current.find((c) => c.key === g.columnKey);
+    if (!column) return;
+    const start = formatCalendarTime(g.start);
+    const end = formatCalendarTime(g.end);
+    const range = formatRange(start, end);
+    const dayName = parseDate(column.date).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+    const over = (allow: boolean) => (allow ? { allow_conflict: true } : {});
+
+    if (d.kind === "new") {
+      const book = () => {
+        setDraftBooking({ staffId: column.staffId, date: column.date, startTime: start });
+        setShowCreate(true);
+      };
+      const staffId = column.staffId;
+      // Blocked time belongs to one barber. With no barber on the column, only a booking fits.
+      if (staffId === null) { book(); return; }
+      ask({
+        title: range, text: `${dayName}. Add a booking, or block this time so clients cannot book it.`,
+        action: "New booking", destructive: false, run: book,
+        second: {
+          action: "Block this time", plain: true,
+          run: () => { void saveDrag((allow) => addBlockedSlot({ staff_id: staffId, blocked_date: column.date, start_time: start, end_time: end, reason: "", ...over(allow) }), "Block anyway"); },
+        },
+      });
+      return;
+    }
+
+    const moved = g.columnKey !== d.columnKey;
+    if (!moved && g.start === d.start && g.end === d.end) return;
+    // An item that is not on a slot line (10:07) and was only held, not moved, keeps its time.
+    const held = moveRange(d.start, d.end - d.start, dayStart, dayEnd);
+    if (!moved && d.kind === "move" && g.start === held.start && g.end === held.end) return;
+    const toStaff = !manyDays && moved && column.staffId !== null ? { staff_id: column.staffId } : {};
+
+    if (d.appointment) {
+      const apt = d.appointment;
+      if (d.kind === "resize") {
+        void saveDrag((allow) => updateAppointment(apt.id, { end_time: end, ...over(allow) }), "Change anyway");
+        return;
+      }
+      ask({
+        title: `Move ${apt.client_name || "this booking"}?`,
+        text: `New time: ${dayName}, ${range}. The client may get a text about it.`,
+        action: "Move", destructive: false,
+        run: () => { void saveDrag((allow) => updateAppointment(apt.id, { scheduled_date: column.date, start_time: start, end_time: end, ...toStaff, ...over(allow) }), "Move anyway"); },
+      });
+      return;
+    }
+
+    const block = d.block;
+    if (!block) return;
+    const ruleId = block.rule_id;
+    if (ruleId) {
+      ask({
+        title: "Change this repeating block?",
+        text: `Only this day changes. It becomes ${dayName}, ${range}. The other weeks stay the same.`,
+        action: "Change this day", destructive: false,
+        run: () => { void saveDrag((allow) => moveBlockRuleDay(ruleId, { date: block.blocked_date, blocked_date: column.date, start_time: start, end_time: end, ...toStaff, ...over(allow) }), "Change anyway"); },
+      });
+      return;
+    }
+    void saveDrag(
+      (allow) => updateBlockedSlot(block.id, { blocked_date: column.date, start_time: start, end_time: end, ...toStaff, ...over(allow) }),
+      d.kind === "move" ? "Move anyway" : "Change anyway",
+    );
+  };
+
+  live.current = {
+    move: (e) => {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.pointerId) return;
+      lastPointer.current = { x: e.clientX, y: e.clientY };
+      if (!d.active) {
+        const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+        // A finger that moves before the long press is scrolling. A mouse starts after a few pixels.
+        if (d.touch) { if (far > 10) stopDrag(); return; }
+        if (far < 5) return;
+        activateDrag();
+        return;
+      }
+      setGhost(ghostAt(d, e.clientX, e.clientY));
+      if (edgeStep(d) !== 0 && scrollTimer.current === null) scrollTimer.current = window.setInterval(() => live.current.tick(), 16);
+    },
+    tick: () => {
+      const d = drag.current;
+      const box = scroller.current;
+      const step = d?.active && box ? edgeStep(d) : 0;
+      if (!d || !box || step === 0) {
+        if (scrollTimer.current !== null) { window.clearInterval(scrollTimer.current); scrollTimer.current = null; }
+        return;
+      }
+      const before = box.scrollTop;
+      box.scrollTop = before + step;
+      if (box.scrollTop !== before) setGhost(ghostAt(d, lastPointer.current.x, lastPointer.current.y));
+    },
+    up: (e) => {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.pointerId) return;
+      const g = ghostRef.current;
+      stopDrag();
+      if (!d.active || !g) return;
+      ignoreClickUntil.current = Date.now() + 500;
+      commitDrag(d, g);
+    },
+    cancel: (e) => {
+      if (drag.current && e.pointerId === drag.current.pointerId) stopDrag();
+    },
+  };
+
+  const beginDrag = (
+    event: PointerEvent, column: Column,
+    item?: { key: string; appointment: Appointment | null; block: BlockedSlot | null; start: number; end: number },
+  ) => {
+    if (drag.current || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const el = timelineOf(column.key);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const at = pointerMinutes(event.clientY - rect.top, rect.height, dayStart, dayEnd);
+    let kind: Drag["kind"] = "new";
+    if (item) {
+      if (item.appointment && FIXED_STATUSES.includes(item.appointment.status)) return;
+      if (item.start < dayStart || item.end > dayEnd || item.end <= item.start) return;
+      // The bottom edge makes it longer or shorter. The rest of it moves it.
+      const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      kind = event.clientY > box.bottom - Math.min(18, box.height / 3) ? "resize" : "move";
+    }
+    const touch = event.pointerType !== "mouse";
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+    drag.current = {
+      kind, touch, pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false,
+      timer: touch ? window.setTimeout(activateDrag, LONG_PRESS_MS) : null,
+      columnKey: column.key, itemKey: item?.key ?? null, appointment: item?.appointment ?? null, block: item?.block ?? null,
+      start: item?.start ?? at, end: item?.end ?? at, grab: item && kind === "move" ? at - item.start : at,
+    };
+    window.addEventListener("pointermove", listeners.move);
+    window.addEventListener("pointerup", listeners.up);
+    window.addEventListener("pointercancel", listeners.cancel);
+  };
+
+  // While something is being dragged, the page under the finger must not scroll.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const hold = (e: TouchEvent) => { if (drag.current?.active && e.cancelable) e.preventDefault(); };
+    box.addEventListener("touchmove", hold, { passive: false });
+    return () => box.removeEventListener("touchmove", hold);
+  }, [calendarView]);
+  useEffect(() => clearDrag, []);
 
   const longDate = dateObj.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
   const shownLabel = calendarView === "day" ? longDate : rangeLabel(days);
@@ -621,9 +887,17 @@ export function CalendarView() {
               )}
               <div className="h-3 flex-shrink-0" />
               <div
-                className="relative shrink-0 cursor-crosshair"
+                data-calendar-column={column.key}
+                className="relative shrink-0 cursor-crosshair select-none [-webkit-touch-callout:none]"
                 style={{ height: totalHeight }}
-                aria-label={`${column.name} schedule; click empty time to create a booking`}
+                aria-label={`${column.name} schedule. Tap empty time to add a booking. Press and hold to draw a time, or to move a booking or a block.`}
+                onPointerDown={(event) => {
+                  if (!(event.target as HTMLElement).closest("[data-calendar-item]")) beginDrag(event, column);
+                }}
+                onContextMenu={(event) => { if (drag.current) event.preventDefault(); }}
+                onClickCapture={(event) => {
+                  if (Date.now() < ignoreClickUntil.current) { event.stopPropagation(); event.preventDefault(); }
+                }}
                 onClick={(event) => {
                   if ((event.target as HTMLElement).closest("[data-calendar-item]")) return;
                   openSlotBooking(column.staffId, column.date, event.currentTarget, event.clientY);
@@ -640,10 +914,31 @@ export function CalendarView() {
                   </div>
                 )}
 
+                {ghost && ghost.columnKey === column.key && (
+                  <div
+                    className="pointer-events-none absolute left-0.5 right-0.5 z-40 overflow-hidden rounded-[6px] border-2 border-primary bg-primary/15 px-1.5 py-0.5 text-xs font-semibold leading-4 whitespace-nowrap text-foreground"
+                    style={{ top: topOf(ghost.start), height: Math.max(topOf(ghost.end) - topOf(ghost.start), 24) }}
+                    aria-hidden="true"
+                  >
+                    {formatRange(formatCalendarTime(ghost.start), formatCalendarTime(ghost.end))}
+                  </div>
+                )}
+
                 {layOutColumn(column.appointments, column.blocked, dayStart).map((item) => {
                   const top = (item.start / totalMinutes) * totalHeight;
                   const height = ((item.end - item.start) / totalMinutes) * totalHeight;
                   const lane = laneStyle(item.lane, item.lanes, manyDays ? 1 : 4);
+                  const lifted = ghost?.itemKey === item.key;
+                  const grip = (event: PointerEvent) => {
+                    if ((event.target as HTMLElement).closest("[data-no-drag]")) return;
+                    beginDrag(event, column, { key: item.key, appointment: item.appointment, block: item.block, start: item.start + dayStart, end: item.end + dayStart });
+                  };
+                  // A small bar on the bottom edge: pull it to change the length.
+                  const edge = height >= 40 && (
+                    <span className="absolute inset-x-0 bottom-0 flex h-2.5 cursor-ns-resize items-center justify-center" aria-hidden="true">
+                      <span className="h-1 w-6 rounded-full bg-current opacity-40" />
+                    </span>
+                  );
 
                   if (item.block) {
                     const block = item.block;
@@ -652,7 +947,8 @@ export function CalendarView() {
                         key={item.key}
                         data-calendar-item
                         title={block.reason || "Blocked"}
-                        className={cn("absolute z-10 flex items-start justify-between gap-1 overflow-hidden rounded-lg bg-muted py-1 text-xs font-medium text-muted-foreground", manyDays ? "px-1" : "px-2")}
+                        onPointerDown={grip}
+                        className={cn("absolute z-10 flex cursor-grab items-start justify-between gap-1 overflow-hidden rounded-[6px] bg-muted py-1 text-xs font-medium text-muted-foreground", manyDays ? "px-1" : "px-2", lifted && "opacity-40")}
                         style={{
                           ...lane, top: top + 1, height: Math.max(height - 2, 22),
                           backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, var(--press) 6px 7px)",
@@ -662,6 +958,7 @@ export function CalendarView() {
                         {!manyDays && (
                         <button
                           type="button"
+                          data-no-drag
                           aria-label={`Remove blocked time: ${block.reason || "Blocked"}`}
                           className="-mr-1 -mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full hover:bg-press active:bg-press"
                           onClick={(e) => { e.stopPropagation(); unblock(block); }}
@@ -669,6 +966,7 @@ export function CalendarView() {
                           <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         )}
+                        {edge}
                       </div>
                     );
                   }
@@ -682,7 +980,8 @@ export function CalendarView() {
                       key={item.key}
                       type="button"
                       data-calendar-item
-                      className={cn("absolute z-20 cursor-pointer overflow-hidden rounded-lg py-1 text-left leading-tight transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1", manyDays ? "px-1 md:px-2" : "px-2")}
+                      onPointerDown={grip}
+                      className={cn("absolute z-20 cursor-pointer overflow-hidden rounded-[6px] py-1 text-left leading-tight transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1", manyDays ? "px-1 md:px-2" : "px-2", lifted && "opacity-40")}
                       style={{ ...lane, top: top + 1, height: Math.max(height - 2, 26), backgroundColor: colorOf(apt.staff_id), color: inkOn(colorOf(apt.staff_id)) }}
                       onClick={() => navigate(`/appointments/${apt.id}`)}
                       title={`${range} ${apt.client_name ?? ""}`}
@@ -697,6 +996,7 @@ export function CalendarView() {
                           {height > 76 && <div className="text-xs font-medium opacity-90">{price}</div>}
                         </>
                       )}
+                      {!FIXED_STATUSES.includes(apt.status) && edge}
                     </button>
                   );
                 })}

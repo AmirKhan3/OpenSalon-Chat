@@ -35,7 +35,7 @@ export function addMinutes(time: string, minutes: number): string {
  *
  * The labels hold client names. They are for staff only.
  */
-export async function busyFor(staffId: number, date: string, excludeAppointmentId?: number): Promise<Busy[]> {
+export async function busyFor(staffId: number, date: string, excludeAppointmentId?: number, excludeBlockId?: number): Promise<Busy[]> {
   const appts = await query<{ start_time: string; end_time: string; client_name: string | null }>(
     `SELECT a.start_time, a.end_time, cl.name as client_name
      FROM appointments a
@@ -44,7 +44,8 @@ export async function busyFor(staffId: number, date: string, excludeAppointmentI
        ${excludeAppointmentId ? "AND a.id != ?" : ""}`,
     excludeAppointmentId ? [staffId, date, excludeAppointmentId] : [staffId, date],
   );
-  const blocks = await blockedBetween(date, date, staffId);
+  // A block that is being moved does not get in its own way.
+  const blocks = (await blockedBetween(date, date, staffId)).filter((b) => b.id !== excludeBlockId);
   return [
     ...appts.map((a): Busy => ({
       kind: "appointment", start_time: a.start_time, end_time: a.end_time,
