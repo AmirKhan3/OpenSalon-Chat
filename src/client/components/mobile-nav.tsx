@@ -3,7 +3,7 @@ import { CalendarDaysIcon as CalendarDaysSolid, ChatBubbleLeftRightIcon as ChatS
 import { useApp } from "../context";
 import type { Stats, View } from "../types";
 import { cn } from "@/lib/utils";
-import { PHONE_TABS, PROFILE_GROUPS, tabFor, type TabKey } from "@/lib/phone-nav";
+import { PHONE_TABS, PROFILE_GROUPS, tabFor, tabPill, type TabKey } from "@/lib/phone-nav";
 import { useInboxCount } from "./sidebar";
 
 const TAB_ICONS: Record<TabKey, typeof ChatBubbleLeftRightIcon> = {
@@ -57,7 +57,13 @@ export function MobileNav({ screen }: { screen: View }) {
       className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-30 flex justify-center px-4 md:hidden print:hidden"
     >
       {/* The bar runs the width of the screen so each tab is a wide target. */}
-      <div className="pointer-events-auto flex w-full max-w-md gap-1 rounded-full glass p-1.5">
+      <div className="pointer-events-auto relative flex w-full max-w-md gap-1 rounded-full glass p-1.5">
+        {/* One pill sits behind the chosen tab and slides to the next one. The screen itself changes at once. */}
+        <span
+          aria-hidden="true"
+          style={tabPill(active)}
+          className="pointer-events-none absolute inset-y-1.5 left-1.5 rounded-full bg-card/80 shadow-chip transition-[translate] duration-250 ease-drawer motion-reduce:transition-none"
+        />
         {PHONE_TABS.map((tab) => {
           const on = tab.key === active;
           // The tab you are on is filled in. The others are outlines.
@@ -76,7 +82,8 @@ export function MobileNav({ screen }: { screen: View }) {
               onClick={() => { if (location.pathname !== tab.path) navigate(tab.path); }}
               className={cn(
                 "relative flex h-12 min-w-0 flex-1 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                on ? "bg-card/80 text-foreground shadow-chip" : "text-muted-foreground active:bg-press",
+                "transition-colors duration-150 ease-out",
+                on ? "text-foreground" : "text-muted-foreground active:bg-press",
               )}
             >
               <Icon className="h-6 w-6" aria-hidden="true" />

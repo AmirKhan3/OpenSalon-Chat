@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, shouldResetScroll, dialOrder, dialStep, dialTurn, startsNewMoment, swipeEnd, swipeKind, tabFor, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, shouldResetScroll, dialOrder, dialStep, dialTurn, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -209,4 +209,24 @@ test("a swipe to the right turns the dial to the left, and a small move does not
   assert.equal(dialTurn(60, 375, 0.1), 0);
   assert.equal(dialTurn(-60, 375, -0.1), 0);
   assert.equal(dialTurn(300, 0, 2), 0);
+});
+
+test("a tap that slips a little is fast, but it does not turn the dial", () => {
+  // 12 px in 24 ms is quicker than a real flick. It is still a tap.
+  assert.equal(dialTurn(12, 375, 0.5), 0);
+  assert.equal(dialTurn(-12, 375, -0.5), 0);
+  assert.equal(dialTurn(29, 375, 2), 0);
+  assert.equal(dialTurn(30, 375, 0.5), -1);
+  assert.equal(dialTurn(-30, 375, -0.5), 1);
+});
+
+test("the pill behind the chosen tab is one tab wide and moves a whole number of tabs", () => {
+  const widths = new Set(PHONE_TABS.map((tab) => tabPill(tab.key).width));
+  assert.deepEqual([...widths], ["calc((100% - 1.5rem) / 4)"]);
+  assert.deepEqual(PHONE_TABS.map((tab) => tabPill(tab.key).translate), [
+    "calc(0 * (100% + 0.25rem))",
+    "calc(1 * (100% + 0.25rem))",
+    "calc(2 * (100% + 0.25rem))",
+    "calc(3 * (100% + 0.25rem))",
+  ]);
 });

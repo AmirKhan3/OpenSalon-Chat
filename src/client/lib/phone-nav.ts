@@ -10,6 +10,25 @@ export const PHONE_TABS: { key: TabKey; path: string; label: string }[] = [
   { key: "profile", path: "/profile", label: "Profile" },
 ];
 
+/** The space between two tabs in the bottom bar, and the space around them. */
+export const TAB_GAP_REM = 0.25;
+export const TAB_PAD_REM = 0.375;
+
+/**
+ * Where the pill behind the chosen tab sits. All tabs are the same width, so the pill is one tab wide
+ * and moves a whole number of tabs (plus the gaps between them) from the left.
+ */
+export function tabPill(active: TabKey): { width: string; translate: string } {
+  const count = PHONE_TABS.length;
+  const slot = Math.max(0, PHONE_TABS.findIndex((tab) => tab.key === active));
+  const taken = 2 * TAB_PAD_REM + (count - 1) * TAB_GAP_REM;
+  return {
+    width: `calc((100% - ${taken}rem) / ${count})`,
+    // A percent here is a percent of the pill's own width.
+    translate: `calc(${slot} * (100% + ${TAB_GAP_REM}rem))`,
+  };
+}
+
 export interface ProfileItem { view: View; path: string; label: string }
 
 /**
@@ -191,15 +210,20 @@ export function dialStep(order: string[], current: string, dir: -1 | 1): string 
   return at < 0 ? null : order[at + dir] ?? null;
 }
 
+/** How far a flick must travel, in pixels. A tap that slips a little is quick too, and it must not change the chat. */
+export const FLICK_MIN_PX = 30;
+
 /**
  * Which way the dial turns when the finger lifts after moving `dx` on a screen `width` wide.
  * The finger pulls the next chat in: a swipe to the right brings the chat on the left (-1), a swipe to the left the one on the right (1).
  * A quick flick turns it. So does a drag past a third of the screen. Anything less leaves the chat where it is (0).
+ * A flick must travel at least FLICK_MIN_PX: a tap that slips a little is quick too, and it must not change the chat.
  */
 export function dialTurn(dx: number, width: number, speed: number): -1 | 0 | 1 {
   if (width <= 0) return 0;
-  if (speed > 0.4 || dx > width / 3) return -1;
-  if (speed < -0.4 || dx < -width / 3) return 1;
+  const far = Math.abs(dx) >= FLICK_MIN_PX;
+  if ((far && speed > 0.4) || dx > width / 3) return -1;
+  if ((far && speed < -0.4) || dx < -width / 3) return 1;
   return 0;
 }
 

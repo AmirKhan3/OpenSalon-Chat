@@ -267,10 +267,10 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
   );
 }
 
-/** True when the touch began in a box that scrolls sideways, or in a text box. Those keep their own swipes. */
+/** True when the touch began in a box that scrolls sideways, in a text box, or anywhere in the message box. Those keep their own swipes. */
 function sidewaysBox(target: EventTarget | null): boolean {
   for (let el = target instanceof Element ? target : null; el; el = el.parentElement) {
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return true;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLFormElement) return true;
     // The message list itself only scrolls up and down. A long link must not block the swipe.
     if (el.hasAttribute("data-slide")) return false;
     if (el.scrollWidth > el.clientWidth + 1) {
