@@ -12,6 +12,8 @@ import { registerAutomationRoutes } from "./automations.js";
 import { registerCalendarRoutes } from "./calendar.js";
 import { registerPaymentRoutes } from "./paymentroutes.js";
 import { registerPayLinkRoutes } from "./paylinks.js";
+import { registerPayTextRoutes } from "./paytext.js";
+import { registerExtraRoutes } from "./extras.js";
 import { emitBookingEvent } from "./events.js";
 import { isValidDate, shopNow, utcStamp } from "./shoptime.js";
 import {
@@ -1477,5 +1479,7 @@ registerAutomationRoutes(app);
 registerCalendarRoutes(app);
 registerPaymentRoutes(app);
 registerPayLinkRoutes(app);
+registerPayTextRoutes(app);
+registerExtraRoutes(app);
 
 export default app;

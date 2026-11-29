@@ -323,3 +323,18 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   reset_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits(reset_at);
+
+-- Things added to a visit at the chair: one more service, a product, or anything else.
+-- Each one is already counted in appointments.total_price.
+-- took_stock: 1 when adding a product took one from the shelf.
+CREATE TABLE IF NOT EXISTS appointment_extras (
+  id SERIAL PRIMARY KEY,
+  appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref_id INTEGER,
+  name TEXT NOT NULL,
+  price DOUBLE PRECISION NOT NULL DEFAULT 0,
+  took_stock INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT DEFAULT utc_now()
+);
+CREATE INDEX IF NOT EXISTS idx_appointment_extras_appointment ON appointment_extras(appointment_id);

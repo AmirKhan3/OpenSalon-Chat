@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { QrCodeIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { TrashIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmSheet } from "./confirm-sheet";
 import { LinesSkeleton } from "./skeletons";
-import { PayQrSheet, StripePaymentPrompt, type PayLink, type StripePayment } from "./pay-qr";
+import { tipFor } from "@/lib/next-up";
+import { PayButtons, type PayAmounts } from "./pay-buttons";
+import { StripePaymentPrompt, type StripePayment } from "./pay-qr";
+import { VisitExtras } from "./visit-extras";
 
 interface Payment {
   id: number; kind: "payment" | "refund"; method: string; method_name: string;
@@ -23,6 +26,8 @@ const METHODS = [
 ];
 
 const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toFixed(2)}`;
+/** Tip buttons, in percent of the price. Zero clears the tip. */
+const TIPS = [15, 20, 25, 0];
 const selectClass = "flex h-11 w-full rounded-xl border border-input bg-card px-3 text-base md:h-9 md:text-sm";
 
 /** What was paid for one visit, what is still due, and a form to record a payment. */
@@ -37,8 +42,6 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
   const [removing, setRemoving] = useState<Payment | null>(null);
   // Kept apart from `removing`, so the question stays the same while the sheet slides away.
   const [asking, setAsking] = useState(false);
-  const [link, setLink] = useState<PayLink | null>(null);
-  const [making, setMaking] = useState(false);
   // Card payments taken in the Stripe app that are not on a booking yet.
   const [taken, setTaken] = useState<StripePayment[]>([]);
   const [matching, setMatching] = useState(false);
@@ -79,27 +82,28 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
     show(await api<PaymentView>("GET", `/api/appointments/${appointmentId}/payments`));
   };
 
-  /** Show a QR code for the amount and tip in the form. */
-  const showQr = async () => {
+  /** The amount and tip in the form, for a QR code, a pay link or tap to pay. */
+  const amounts = (): PayAmounts | null => {
     const paid = Number(amount || 0);
     const extra = Number(tip || 0);
     if (!Number.isFinite(paid) || !Number.isFinite(extra) || paid < 0 || extra < 0 || paid + extra <= 0) {
       setError("Enter an amount above zero.");
-      return;
+      return null;
     }
-    setMaking(true);
+    return { amount: paid, tip: extra, complete: complete && canComplete };
+  };
+
+  /** Something was added to the visit or taken off it, so the price changed. */
+  const priceChanged = async () => {
     try {
-      setLink(await api<PayLink>("POST", `/api/appointments/${appointmentId}/pay-link`, {
-        amount: paid, tip: extra, complete: complete && canComplete,
-      }));
+      await reload();
+      await selectAppointment(appointmentId);
     } catch (err) {
       setError((err as Error).message);
-    } finally {
-      setMaking(false);
     }
   };
 
-  /** The money from the QR code is in. Show it, and the new status if the visit was completed. */
+  /** The money is in. Show it, and the new status if the visit was completed. */
   const qrPaid = async () => {
     try {
       await reload();
@@ -205,6 +209,8 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
               <StripePaymentPrompt key={p.id} payment={p} busy={matching} onAdd={() => answer(p, true)} onIgnore={() => answer(p, false)} />
             ))}
 
+            <VisitExtras key={appointmentId} appointmentId={appointmentId} canAdd={status !== "cancelled"} onChange={priceChanged} />
+
             <form className="space-y-3 border-t pt-4" onSubmit={record}>
               <p className="text-sm font-medium">Record payment</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -225,6 +231,20 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
                   </select>
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Tip">
+                <span className="text-xs text-muted-foreground">Tip</span>
+                {TIPS.map((pct) => {
+                  const value = pct === 0 ? "" : tipFor(view.total_price, pct);
+                  return (
+                    <button key={pct} type="button" aria-pressed={tip === value && (pct !== 0 || tip === "")}
+                      disabled={pct !== 0 && value === ""}
+                      className={`h-10 rounded-full border px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:h-8 ${tip === value ? "border-primary bg-primary/10 text-primary" : "border-input bg-card"}`}
+                      onClick={() => setTip(value)}>
+                      {pct === 0 ? "No tip" : `${pct}%`}
+                    </button>
+                  );
+                })}
+              </div>
               {canComplete && (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" className="h-5 w-5 accent-primary md:h-4 md:w-4" checked={complete} onChange={(e) => setComplete((e.target as HTMLInputElement).checked)} />
@@ -232,22 +252,21 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
                 </label>
               )}
               <p className="text-xs text-muted-foreground">
-                Took the card with tap to pay in the Stripe app? Record it here as "Card / tap to pay". Or show a QR code and your client pays on their own phone.
+                Took cash, or the card in the Stripe app? Record it here.
               </p>
-              <div className="grid grid-cols-1 gap-2 sm:flex">
-                <Button type="submit" className="h-11 md:h-9" disabled={saving}>{saving ? "Saving..." : "Record payment"}</Button>
-                {status !== "cancelled" && (
-                  <Button type="button" variant="outline" className="h-11 md:h-9" disabled={making} onClick={showQr}>
-                    <QrCodeIcon className="mr-2 h-5 w-5" aria-hidden="true" />
-                    {making ? "Making the code..." : "Show QR code to pay"}
-                  </Button>
-                )}
-              </div>
+              <Button type="submit" className="h-11 w-full sm:w-auto md:h-9" disabled={saving}>{saving ? "Saving..." : "Record payment"}</Button>
             </form>
+
+            {status !== "cancelled" && (
+              <div className="space-y-3 border-t pt-4">
+                <p className="text-sm font-medium">Your client pays now</p>
+                <p className="text-xs text-muted-foreground">Uses the amount and tip above.</p>
+                <PayButtons appointmentId={appointmentId} amounts={amounts} onPaid={qrPaid} />
+              </div>
+            )}
           </>
         )}
       </CardContent>
-      <PayQrSheet appointmentId={appointmentId} link={link} onClose={() => setLink(null)} onPaid={qrPaid} />
       <ConfirmSheet
         open={asking}
         title={removing ? `Remove this ${removing.kind} of ${money(Math.abs(removing.amount + removing.tip))}?` : "Remove this payment?"}

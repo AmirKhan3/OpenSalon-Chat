@@ -5,7 +5,7 @@ import { AppContext } from "./context";
 import { useAppState } from "./hooks/use-app";
 import { useRouter } from "./hooks/use-router";
 import { useIsPhone } from "./hooks/use-is-phone";
-import { backFor, screenFor, shouldResetScroll } from "@/lib/phone-nav";
+import { backFor, shouldResetScroll } from "@/lib/phone-nav";
 import { forgetChats } from "@/lib/chat-cache";
 import { Sidebar } from "./components/sidebar";
 import { Dashboard } from "./components/dashboard";
@@ -89,10 +89,9 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     }
   }, [isAgent]);
 
-  const { view: routeView, id, home, navigate } = useRouter();
-  // On a phone the app opens on the assistant. On a wide screen it opens on the dashboard.
+  // The app opens on Home: today's numbers, the next visit, and the way in to the main chat.
+  const { view, id, navigate } = useRouter();
   const isPhone = useIsPhone();
-  const view = screenFor(routeView, home, isPhone);
   const appState = useAppState(isAgent, navigate);
 
   useEffect(() => {

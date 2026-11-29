@@ -1,37 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
   assert.deepEqual(PHONE_TABS.map((t) => t.key), ["agent", "calendar", "inbox", "profile"]);
   assert.equal(PHONE_TABS[3].path, "/profile");
-  assert.equal(PHONE_TABS[0].path, "/assistant");
+  assert.equal(PHONE_TABS[0].path, "/dashboard");
+  assert.equal(PHONE_TABS[0].label, "Home");
   assert.equal(PHONE_TABS[1].path, "/calendar");
-});
-
-test("a phone opens on the assistant, a wide screen on the dashboard", () => {
-  assert.equal(screenFor("dashboard", true, true), "assistant");
-  assert.equal(screenFor("dashboard", true, false), "dashboard");
-});
-
-test("a phone can still open the dashboard at /dashboard", () => {
-  assert.equal(screenFor("dashboard", false, true), "dashboard");
-});
-
-test("other screens are the same on every size", () => {
-  for (const isPhone of [true, false]) {
-    assert.equal(screenFor("calendar", false, isPhone), "calendar");
-    assert.equal(screenFor("inbox", false, isPhone), "inbox");
-    assert.equal(screenFor("assistant", false, isPhone), "assistant");
-  }
 });
 
 test("each screen lights up the right tab", () => {
   assert.equal(tabFor("assistant"), "agent");
+  assert.equal(tabFor("dashboard"), "agent");
   assert.equal(tabFor("calendar"), "calendar");
   assert.equal(tabFor("inbox"), "inbox");
-  for (const view of ["clients", "dashboard", "profile", "automations", "appointments", "staff", "services", "products", "reports", "settings"] as const) {
+  for (const view of ["clients", "profile", "automations", "appointments", "staff", "services", "products", "reports", "settings"] as const) {
     assert.equal(tabFor(view), "profile");
   }
 });
@@ -40,7 +25,7 @@ test("the profile screen links to every screen that has no tab, once each", () =
   const items = PROFILE_GROUPS.flat();
   assert.deepEqual(
     items.map((i) => i.view).sort(),
-    ["appointments", "automations", "clients", "dashboard", "products", "reports", "services", "staff"],
+    ["appointments", "automations", "clients", "products", "reports", "services", "staff"],
   );
   for (const item of items) {
     assert.equal(parseRoute(item.path).view, item.view);
@@ -51,11 +36,11 @@ test("the profile screen links to every screen that has no tab, once each", () =
 });
 
 test("pages opened from the profile screen go back to it", () => {
-  for (const view of ["clients", "dashboard", "automations", "appointments", "staff", "services", "products", "reports", "settings"] as const) {
+  for (const view of ["clients", "automations", "appointments", "staff", "services", "products", "reports", "settings"] as const) {
     assert.deepEqual(backFor(view, false), { path: "/profile", label: "Profile" });
   }
   // Tab screens have no back link, and neither do detail pages, which have their own.
-  for (const view of ["profile", "assistant", "calendar", "inbox"] as const) assert.equal(backFor(view, false), null);
+  for (const view of ["profile", "dashboard", "assistant", "calendar", "inbox"] as const) assert.equal(backFor(view, false), null);
   assert.equal(backFor("clients", true), null);
 });
 
@@ -166,11 +151,11 @@ test("a chat list preview is one plain line", () => {
   assert.equal(plainPreview(""), "");
 });
 
-test("the main chat is called Home, a new chat says so, and a side chat keeps its title", () => {
-  assert.equal(chatHeading("main", true, "Main chat", "Tolly"), "Home");
+test("the main chat carries the assistant's name, a new chat says so, and a side chat keeps its title", () => {
+  assert.equal(chatHeading("main", true, "Main chat", "Tolly"), "Tolly");
   // The main chat can also open by its number.
-  assert.equal(chatHeading("7", true, "Main chat", "Tolly"), "Home");
-  assert.equal(chatHeading("main", true, undefined, "Tolly"), "Home");
+  assert.equal(chatHeading("7", true, "Main chat", "Max"), "Max");
+  assert.equal(chatHeading("main", true, undefined, " "), "Tolly");
   assert.equal(chatHeading("new", false, undefined, "Tolly"), "New chat");
   assert.equal(chatHeading("9", false, "How much did I make today?", "Tolly"), "How much did I make today?");
   // The title has not loaded yet.

@@ -4,7 +4,7 @@ import type { View } from "../types";
 export type TabKey = "agent" | "calendar" | "inbox" | "profile";
 
 export const PHONE_TABS: { key: TabKey; path: string; label: string }[] = [
-  { key: "agent", path: "/assistant", label: "Assistant" },
+  { key: "agent", path: "/dashboard", label: "Home" },
   { key: "calendar", path: "/calendar", label: "Calendar" },
   { key: "inbox", path: "/inbox", label: "Inbox" },
   { key: "profile", path: "/profile", label: "Profile" },
@@ -39,7 +39,6 @@ export const PROFILE_GROUPS: ProfileItem[][] = [
   [
     { view: "clients", path: "/clients", label: "Clients" },
     { view: "appointments", path: "/appointments", label: "Appointments" },
-    { view: "dashboard", path: "/dashboard", label: "Today" },
   ],
   [
     { view: "services", path: "/services", label: "Services" },
@@ -59,15 +58,6 @@ export const PROFILE_GROUPS: ProfileItem[][] = [
 export function backFor(screen: View, hasId: boolean): { path: string; label: string } | null {
   if (hasId || screen === "profile" || tabFor(screen) !== "profile") return null;
   return { path: "/profile", label: "Profile" };
-}
-
-/**
- * The screen to show. On a phone the app opens on the assistant.
- * On a wider screen it opens on the dashboard, as before.
- * `home` is true when the address is "/" with nothing after it.
- */
-export function screenFor(view: View, home: boolean, isPhone: boolean): View {
-  return isPhone && home && view === "dashboard" ? "assistant" : view;
 }
 
 /**
@@ -106,9 +96,13 @@ export function letterDelays(text: string): number[] {
   return letters.map((_, i) => Math.round(i * step));
 }
 
-/** The tab to light up for a screen. Screens with no tab of their own belong to "Profile". */
+/**
+ * The tab to light up for a screen. Screens with no tab of their own belong to "Profile".
+ * Home is the first tab. The chats with the assistant open from Home, so they keep it lit.
+ */
 export function tabFor(screen: View): TabKey {
   switch (screen) {
+    case "dashboard":
     case "assistant": return "agent";
     case "calendar": return "calendar";
     case "inbox": return "inbox";
@@ -184,12 +178,12 @@ export function startsNewMoment(previous: string | null | undefined, current: st
 
 /**
  * The title above a chat with the assistant.
- * `target` is "new" for a chat with no message yet. `home` is true for the main chat: the screen calls it "Home".
+ * `target` is "new" for a chat with no message yet. `home` is true for the main chat: it carries the assistant's name.
  * A side chat shows its own title, or the assistant's name while the title loads.
  */
 export function chatHeading(target: string, home: boolean, title: string | undefined, name: string): string {
   if (target === "new") return "New chat";
-  if (home) return "Home";
+  if (home) return name.trim() || "Tolly";
   return title?.trim() || name;
 }
 

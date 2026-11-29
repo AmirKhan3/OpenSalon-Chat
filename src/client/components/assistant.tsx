@@ -22,7 +22,7 @@ const PHONE = "(max-width: 767px)";
 
 /**
  * The barber's private chats with the assistant. Clients never see them.
- * With no `id` this is the main chat: one chat that is always there. The screen calls it "Home".
+ * With no `id` this is the main chat: one chat that is always there. It opens from the card on Home.
  * With an `id` it is a side chat, and `new` is a side chat that is not started yet.
  * On a phone the plus button at the top right starts a new chat.
  * The list of chats lies under the chat. The list button, or a swipe from left to right, slides the chat aside to show it.
@@ -147,7 +147,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
           <ChatLink
-            title="Home" icon name={name} selected={isMain} onClick={() => go("/assistant")}
+            title="Main chat" icon name={name} selected={isMain} onClick={() => go("/assistant")}
             row={main ? { ...main, unread: main.unread && !isMain } : undefined} empty="Always here"
           />
           <p className="px-3 pb-1 pt-4 text-xs text-muted-foreground">Other chats</p>
@@ -240,7 +240,7 @@ function ChatLink({ title, name, selected, onClick, row, icon, empty }: {
 /**
  * One chat with the assistant. Opening it marks it as read.
  * `target` is "main" for the main chat, "new" for a side chat with no message yet, or the number of a side chat.
- * `home` is true for the main chat, however it was opened. Its title is "Home".
+ * `home` is true for the main chat, however it was opened. Its title is the assistant's name.
  */
 function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged, onMain, onStarted }: {
   target: string; home: boolean; name: string; waiting: boolean; onList: () => void; onNew: () => void;
@@ -377,7 +377,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         {!fresh && !chat && error === null && <BubblesSkeleton className="pt-2" />}
 
         {lost && (
-          <button type="button" onClick={onMain} className="min-h-11 text-primary">Go to Home</button>
+          <button type="button" onClick={onMain} className="min-h-11 text-primary">Go to the main chat</button>
         )}
 
         {chat && !chat.configured && (
@@ -390,7 +390,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
           <div className="pt-4">
             <p className="text-2xl font-medium tracking-tight">{fresh ? "A new chat" : "What do you need?"}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              {fresh ? "Use it for a separate topic. Your Home chat stays as it is." : "Ask about your schedule or open times."}
+              {fresh ? "Use it for a separate topic. Your main chat stays as it is." : "Ask about your schedule or open times."}
             </p>
             <ul className="mt-5 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
               {IDEAS.map((idea) => (
