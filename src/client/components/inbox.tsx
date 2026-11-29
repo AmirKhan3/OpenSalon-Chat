@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { ChatBubbleLeftIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, DevicePhoneMobileIcon, DocumentTextIcon, FunnelIcon, MagnifyingGlassIcon, PencilSquareIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ChatBubbleLeftIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, DevicePhoneMobileIcon, DocumentTextIcon, FunnelIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { chatLogin, recallChat, rememberChat, sameData } from "@/lib/chat-cache";
 import { filterThreads } from "@/lib/confirm";
-import { nextChoice, REPLY_WAYS, replyWords, type ReplyWay } from "@/lib/reply";
+import { nextChoice, noteButtonLabel, REPLY_WAYS, replyWords, type ReplyWay } from "@/lib/reply";
 
 export interface ChatThread {
   id: number; channel: "web" | "sms"; display_name: string; phone: string | null; client_id: number | null;
-  mode: "agent" | "human"; needs_attention: boolean; staff_unread: number; last_message_at: string | null; preview: string;
+  needs_attention: boolean; staff_unread: number; last_message_at: string | null; preview: string;
 }
 export interface ChatMessage { id: number; sender: "client" | "agent" | "staff" | "system" | "note"; body: string; delivery_status: string; created_at: string }
 interface ThreadList { threads: ChatThread[]; unread: number; needs_attention: number }
@@ -135,7 +135,6 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
                 <div className="mt-1 flex flex-wrap gap-1">
                   {t.needs_attention && <Badge variant="destructive" className="h-5 px-1.5 text-xs">Needs you</Badge>}
                   {t.staff_unread > 0 && <Badge className="h-5 px-1.5 text-xs">{t.staff_unread} new</Badge>}
-                  {t.mode === "human" && !t.needs_attention && <Badge variant="secondary" className="h-5 px-1.5 text-xs">You have it</Badge>}
                 </div>
               </div>
             </button>
@@ -163,7 +162,14 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
   };
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [way, setWay] = useState<ReplyWay>("reply");
+  // The tab picks who answers the client. The plus button in the box starts a staff note instead.
+  const [tab, setTab] = useState<ReplyWay>("reply");
+  const [note, setNote] = useState(false);
+  const way: ReplyWay = note ? "note" : tab;
+  // Words written as a note never turn into a text to the client: leaving the note empties the box.
+  const stopNote = () => { if (note) setDraft(""); setNote(false); };
+  const setWay = (next: ReplyWay) => { setTab(next); stopNote(); };
+  const box = useRef<HTMLTextAreaElement>(null);
   const ways = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -213,7 +219,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     const body = draft.trim();
     if (!body || busy) return;
     const sent = way === "ask" ? await act("ask", { body }) : await act("messages", { body, note: way === "note" });
-    if (sent) setDraft("");
+    if (sent) { setDraft(""); setNote(false); }
   };
 
   if (!detail) {
@@ -225,10 +231,10 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     );
   }
   const { thread } = detail;
-  const human = thread.mode === "human";
   const name = detail.agent_name || "Assistant";
   const words = replyWords(way, name);
   const WAY_ICONS = { reply: PencilSquareIcon, ask: ChatBubbleLeftRightIcon, note: DocumentTextIcon };
+  const noteLabel = noteButtonLabel(note);
 
   return (
     <>
@@ -244,7 +250,6 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
                 {thread.channel === "sms" ? "Text messages" : "Web chat"}{thread.phone ? ` · ${thread.phone}` : ""}
               </p>
             </div>
-            <p className="text-xs text-muted-foreground" role="status">{human ? "You are answering" : `${name} is answering`}</p>
           </header>
           {thread.needs_attention && (
             <p className="bg-destructive/10 px-4 py-2 text-sm text-destructive">This client is waiting for a barber. Write a reply below.</p>
@@ -260,7 +265,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
       <form onSubmit={send} className={cn("space-y-2 border-t px-3 py-3 sm:px-4", way === "note" && "bg-warning-soft")}>
         <div
-          ref={ways} role="radiogroup" aria-label="How to answer" className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1"
+          ref={ways} role="radiogroup" aria-label="How to answer" className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1"
           onKeyDown={(e) => {
             const next = nextChoice(REPLY_WAYS, way, e.key);
             if (!next) return;
@@ -271,10 +276,10 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
         >
           {REPLY_WAYS.map((value) => {
             const Icon = WAY_ICONS[value];
-            const on = way === value;
+            const on = !note && tab === value;
             return (
               <button
-                key={value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-way={value} onClick={() => setWay(value)}
+                key={value} type="button" role="radio" aria-checked={on} tabIndex={tab === value ? 0 : -1} data-way={value} onClick={() => setWay(value)}
                 className={cn(
                   "flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   on ? "bg-card text-foreground shadow-soft" : "text-muted-foreground active:bg-press",
@@ -286,15 +291,32 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
           })}
         </div>
         <label htmlFor="inbox-reply" className="sr-only">{words.label}</label>
-        <textarea
-          id="inbox-reply" rows={2} maxLength={2000} value={draft} placeholder={words.placeholder} aria-describedby="inbox-reply-help"
-          onInput={(e) => setDraft(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
-          className="w-full resize-none rounded-xl border border-input bg-card px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
-        />
-        <div className="flex items-center justify-between gap-3">
-          <p id="inbox-reply-help" className="min-w-0 text-xs text-muted-foreground">{words.help}</p>
-          <Button type="submit" className="min-h-11 shrink-0" disabled={busy || !draft.trim()}>{words.send}</Button>
+        <div className={cn("rounded-2xl border border-input bg-card focus-within:ring-2 focus-within:ring-ring", note && "border-warning")}>
+          {note && (
+            <p className="flex items-center gap-1.5 px-3 pt-2 text-xs font-medium text-warning-foreground">
+              <DocumentTextIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> {words.label}
+            </p>
+          )}
+          <textarea
+            ref={box} id="inbox-reply" rows={2} maxLength={2000} value={draft} placeholder={words.placeholder} aria-describedby="inbox-reply-help"
+            onInput={(e) => setDraft(e.currentTarget.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
+            className="block w-full resize-none bg-transparent px-3 pt-2 text-base focus:outline-none sm:text-sm"
+          />
+          <div className="flex items-center gap-2 p-1.5">
+            <button
+              type="button" aria-label={noteLabel} title={noteLabel}
+              onClick={() => { if (note) stopNote(); else setNote(true); box.current?.focus(); }}
+              className={cn(
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-press",
+                note ? "bg-warning-soft text-warning-foreground" : "bg-muted text-foreground",
+              )}
+            >
+              <PlusIcon className={cn("h-5 w-5 transition-transform duration-150 ease-(--ease-out)", note && "rotate-45")} aria-hidden="true" />
+            </button>
+            <p id="inbox-reply-help" className="min-w-0 flex-1 text-xs text-muted-foreground">{words.help}</p>
+            <Button type="submit" className="min-h-11 shrink-0 rounded-full" disabled={busy || !draft.trim()}>{words.send}</Button>
+          </div>
         </div>
       </form>
     </>

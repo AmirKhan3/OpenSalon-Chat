@@ -3,7 +3,7 @@ import { ChatBubbleOvalLeftIcon, PaperAirplaneIcon, XMarkIcon } from "@heroicons
 import { request, RequestError } from "./api";
 
 interface ChatMessage { id: number; sender: "client" | "agent" | "staff" | "system"; body: string; created_at: string }
-interface Chat { token: string; agent_name: string; mode: string; typing: boolean; messages: ChatMessage[] }
+interface Chat { token: string; agent_name: string; typing: boolean; messages: ChatMessage[] }
 
 const KEY = "tolly_chat_token";
 const POLL_MS = 3000;

@@ -357,7 +357,6 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
             {waiting && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" aria-hidden="true" />}
           </button>
           <h1 className="flex min-w-0 items-center gap-2 text-[1.65rem] font-medium leading-tight tracking-tight">
-            {home && !fresh && <HomeIcon className="h-6 w-6 flex-shrink-0" aria-hidden="true" />}
             <span className="truncate">{title}</span>
           </h1>
         </div>

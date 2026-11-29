@@ -187,14 +187,14 @@ export function staffTools(options: { automationRun?: boolean } = {}) {
     }),
 
     chats_needing_reply: tool({
-      description: "Client chats that wait for the barber: handed over by you, or with unread messages.",
+      description: "Client chats that wait for the barber: the ones you asked the barber to look at.",
       inputSchema: z.object({}),
       execute: async () => {
-        const rows = await query<{ id: number; channel: string; display_name: string | null; phone: string | null; staff_unread: number; needs_attention: number; mode: string; last: string | null; last_sender: string | null }>(
-          `SELECT t.id, t.channel, t.display_name, t.phone, t.staff_unread, t.needs_attention, t.mode,
+        const rows = await query<{ id: number; channel: string; display_name: string | null; phone: string | null; staff_unread: number; needs_attention: number; last: string | null; last_sender: string | null }>(
+          `SELECT t.id, t.channel, t.display_name, t.phone, t.staff_unread, t.needs_attention,
                   (SELECT m.body FROM chat_messages m WHERE m.thread_id = t.id AND m.sender != 'note' ORDER BY m.id DESC LIMIT 1) AS last,
                   (SELECT m.sender FROM chat_messages m WHERE m.thread_id = t.id AND m.sender != 'note' ORDER BY m.id DESC LIMIT 1) AS last_sender
-           FROM chat_threads t WHERE t.kind = 'client' AND (t.needs_attention = 1 OR (t.mode = 'human' AND t.staff_unread > 0))
+           FROM chat_threads t WHERE t.kind = 'client' AND t.needs_attention = 1
            ORDER BY t.last_message_at DESC NULLS LAST LIMIT 25`);
         return {
           chats: rows.map((t) => ({

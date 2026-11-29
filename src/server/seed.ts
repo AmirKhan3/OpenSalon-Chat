@@ -36,7 +36,7 @@ const CLIENTS: ClientSeed[] = [
 ];
 
 type ChatLine = [minutesAgo: number, sender: "client" | "agent" | "staff" | "system" | "note", body: string];
-interface ChatSeed { clientId: number; name: string; mode: "agent" | "human"; needsYou: boolean; unread: number; lines: ChatLine[] }
+interface ChatSeed { clientId: number; name: string; needsYou: boolean; unread: number; lines: ChatLine[] }
 
 /**
  * Example chats for trying the inbox. {name} becomes the assistant's name.
@@ -45,7 +45,7 @@ interface ChatSeed { clientId: number; name: string; mode: "agent" | "human"; ne
 const CHATS: ChatSeed[] = [
   // The assistant answered everything. Nothing for the barber to do.
   {
-    clientId: 1, name: "Jamal Carter", mode: "agent", needsYou: false, unread: 0,
+    clientId: 1, name: "Jamal Carter", needsYou: false, unread: 0,
     lines: [
       [190, "client", "Hey, how much is a skin fade?"],
       [189, "agent", "A Skin Fade is $40 and takes 45 minutes. Want me to find you a time? - {name}"],
@@ -55,21 +55,20 @@ const CHATS: ChatSeed[] = [
       [183, "agent", "Any time! - {name}"],
     ],
   },
-  // The barber stepped in earlier and still has this chat.
+  // The barber stepped in earlier and answered a question.
   {
-    clientId: 3, name: "Chris Nguyen", mode: "human", needsYou: false, unread: 0,
+    clientId: 3, name: "Chris Nguyen", needsYou: false, unread: 0,
     lines: [
       [95, "client", "Can I bring my own clippers guard? I have a sensitive scalp."],
       [94, "agent", "Good question. I will check with your barber. - {name}"],
-      [94, "note", "A barber answered. The assistant waits."],
       [80, "staff", "Yes, bring it. I can also use a guard made for sensitive skin."],
       [78, "client", "Perfect, see you soon"],
       [77, "note", "Sensitive scalp. Use the soft guard."],
     ],
   },
-  // The assistant could not help, so it gave the chat to the barber.
+  // The assistant could not help, so it asked the barber.
   {
-    clientId: 2, name: "Tony Russo", mode: "human", needsYou: true, unread: 2,
+    clientId: 2, name: "Tony Russo", needsYou: true, unread: 2,
     lines: [
       [14, "client", "Hi, my dad can't leave the house right now. Could you come cut his hair at home?"],
       [13, "agent", "I can't set that up myself, so I am passing this to your barber. - {name}"],
@@ -100,9 +99,9 @@ async function seedChats(): Promise<void> {
     const client = await get<{ id: number }>("SELECT id FROM clients WHERE id = ? AND name = ?", [chat.clientId, chat.name]);
     const last = Math.min(...chat.lines.map((line) => line[0]));
     const created = await query<{ id: number }>(
-      `INSERT INTO chat_threads (kind, channel, client_id, display_name, mode, needs_attention, staff_unread, last_message_at, created_at, updated_at)
-       VALUES ('client', 'web', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      [client?.id ?? null, chat.name, chat.mode, chat.needsYou ? 1 : 0, chat.unread, minutesAgo(last), minutesAgo(chat.lines[0][0]), minutesAgo(last)],
+      `INSERT INTO chat_threads (kind, channel, client_id, display_name, needs_attention, staff_unread, last_message_at, created_at, updated_at)
+       VALUES ('client', 'web', ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      [client?.id ?? null, chat.name, chat.needsYou ? 1 : 0, chat.unread, minutesAgo(last), minutesAgo(chat.lines[0][0]), minutesAgo(last)],
     );
     for (const [ago, sender, body] of chat.lines) {
       await run(

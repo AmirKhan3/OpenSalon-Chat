@@ -10,7 +10,7 @@ import {
   activeBarbers, activeServices, bookingForPhone, cancelBooking, clientByPhone, createBooking, ensureToken,
   isPhone, moveBooking, phoneIsShared, pickServices, servicesOf, upcomingBookingsForPhone, type BookingSource,
 } from "./clientbooking.js";
-import { addMessage, getThread, linkClient, setMode } from "./chatstore.js";
+import { addMessage, lastStaffMessage, linkClient, setNeedsAttention } from "./chatstore.js";
 
 /**
  * The tools Tolly has when it talks with a client.
@@ -30,8 +30,14 @@ export interface ClientContext {
   source: BookingSource;
   /** Where clients reach this app, for links. */
   baseUrl: string;
-  /** Set when Tolly gave the chat to a barber in this run. */
+  /** Set when Tolly asked for a barber in this run. */
   handed: boolean;
+  /** True when the chat already waited for a barber before this run. */
+  wasWaiting: boolean;
+  /** The barber's newest own message when the run started. Null when no barber wrote here. */
+  staffLastId: number | null;
+  /** Set when Tolly chose to stay quiet, because the client is talking with the barber. */
+  silent: boolean;
   /** What changed in this run, in words for the client. Sent if the run fails before Tolly can say it. */
   receipts: string[];
 }
@@ -46,11 +52,11 @@ const SHARED_PHONE =
   "Not possible here: more than one client uses this phone number, so we cannot tell whose bookings these are. " +
   "Share no booking details. Use hand_to_barber.";
 
-const TAKEN_OVER = "Stop: a barber has this chat now. Change nothing. Do not answer.";
+const TAKEN_OVER = "Stop: a barber just wrote in this chat. Change nothing. Do not answer.";
 
-/** True when a barber took the chat during this run. Tolly must not change bookings any more. */
+/** True when a barber wrote in the chat during this run. Tolly must not change bookings any more. */
 async function barberHasIt(ctx: ClientContext): Promise<boolean> {
-  return (await getThread(ctx.threadId))?.mode !== "agent";
+  return ((await lastStaffMessage(ctx.threadId))?.id ?? null) !== ctx.staffLastId;
 }
 
 const DateField = z.string().describe("The date, as YYYY-MM-DD");
@@ -206,10 +212,22 @@ export function clientTools(ctx: ClientContext) {
       description: "Give this chat to a barber. Use it when you cannot help, when the client asks for a person, or when you are not sure.",
       inputSchema: z.object({ reason: z.string().max(300).describe("One short sentence for the barber") }),
       execute: async (input) => {
+        if (ctx.handed) return { done: true, note: "Already done." };
         ctx.handed = true;
-        await setMode(ctx.threadId, "human", true);
+        await setNeedsAttention(ctx.threadId, true);
         await addMessage(ctx.threadId, "note", `The assistant asked for a barber: ${input.reason.trim() || "no reason given"}`);
+        if (ctx.wasWaiting) return { done: true, note: "The barber was already asked and will answer in this chat. Do not promise it again unless the client asks." };
         return { done: true, note: "A barber will answer in this chat. Tell the client that in one short sentence." };
+      },
+    }),
+
+    leave_for_barber: tool({
+      description: "Stay quiet this turn. Use it only when a barber wrote in this chat and the client's new message is an answer to the barber, not a question you can answer. The barber sees the message.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        if (ctx.staffLastId === null) return { error: "Not possible: no barber wrote in this chat. Answer the client, or use hand_to_barber." };
+        ctx.silent = true;
+        return { done: true, note: "Write nothing." };
       },
     }),
   };

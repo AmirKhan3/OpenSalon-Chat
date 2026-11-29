@@ -12,12 +12,11 @@ import { getSmsProvider, maskPhone } from "./smsprovider.js";
 
 export type ThreadKind = "client" | "assistant";
 export type Channel = "web" | "sms";
-export type Mode = "agent" | "human";
 export type Sender = "client" | "agent" | "staff" | "system" | "note";
 
 export interface Thread {
   id: number; kind: ThreadKind; channel: Channel; token: string | null; phone: string | null;
-  client_id: number | null; display_name: string; mode: Mode; needs_attention: number; staff_unread: number;
+  client_id: number | null; display_name: string; needs_attention: number; staff_unread: number;
   /** 1 when the client texted STOP. */
   opted_out: number;
   /** 1 for the barber's one main chat with the assistant. */
@@ -177,10 +176,12 @@ export async function lastStaffMessage(threadId: number): Promise<Message | unde
   return rows[0];
 }
 
-export async function setMode(threadId: number, mode: Mode, needsAttention: boolean): Promise<void> {
+/** Mark the chat as waiting for a barber, or not. The assistant keeps answering either way. */
+export async function setNeedsAttention(threadId: number, needsAttention: boolean): Promise<void> {
+  // The old "mode" column is no longer read. It stays "agent".
   await run(
-    "UPDATE chat_threads SET mode = ?, needs_attention = ?, updated_at = utc_now() WHERE id = ?",
-    [mode, needsAttention ? 1 : 0, threadId],
+    "UPDATE chat_threads SET mode = 'agent', needs_attention = ?, updated_at = utc_now() WHERE id = ?",
+    [needsAttention ? 1 : 0, threadId],
   );
 }
 
@@ -194,11 +195,14 @@ export async function linkClient(threadId: number, clientId: number, name: strin
 }
 
 /**
- * Give the thread to a barber: the AI stops and the inbox shows "needs you".
+ * Ask a barber to look at the thread: the inbox shows "needs you". The assistant keeps answering what it can.
  * `reason` is a staff-only note. With `tellClient`, the client reads that a barber will reply.
+ * A chat that already waits for a barber gets no second note and no second notice.
  */
 export async function handToBarber(threadId: number, reason: string, tellClient: boolean): Promise<void> {
-  await setMode(threadId, "human", true);
+  const thread = await getThread(threadId);
+  if (thread?.needs_attention === 1) return;
+  await setNeedsAttention(threadId, true);
   await addMessage(threadId, "note", reason);
   if (tellClient) await addMessage(threadId, "system", "A barber will reply soon.");
 }

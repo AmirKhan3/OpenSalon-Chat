@@ -1,8 +1,14 @@
-/** The reply box in a client chat: the barber replies, asks the assistant to reply, or writes a staff note. */
+/** The reply box in a client chat: the barber replies, asks the assistant to reply, or writes a staff note (the plus button). */
 
 /** How the barber answers a client: with their own words, through the assistant, or not at all (a note). */
 export type ReplyWay = "reply" | "ask" | "note";
-export const REPLY_WAYS: ReplyWay[] = ["reply", "ask", "note"];
+/** The tabs above the box. A note is not a tab: the plus button in the box starts one. */
+export const REPLY_WAYS: ReplyWay[] = ["reply", "ask"];
+
+/** The words on the plus button, which starts a note and stops it again. */
+export function noteButtonLabel(writingNote: boolean): string {
+  return writingNote ? "Stop the note" : "Add a note";
+}
 
 /** The words on the reply box for each way. `name` is the assistant's name. */
 export function replyWords(way: ReplyWay, name: string): { tab: string; label: string; placeholder: string; help: string; send: string } {
@@ -17,7 +23,7 @@ export function replyWords(way: ReplyWay, name: string): { tab: string; label: s
   }
   return {
     tab: "Reply", label: "Reply", placeholder: "Write a reply",
-    help: `The client gets your words. ${name} waits while you talk, then answers again.`, send: "Send",
+    help: `The client gets your words. ${name} still answers common questions.`, send: "Send",
   };
 }
 

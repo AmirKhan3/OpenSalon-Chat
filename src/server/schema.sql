@@ -177,7 +177,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_appointments_stripe_session ON appointment
 -- Chat threads. kind 'client': a client talks with Tolly and the barbers.
 -- kind 'assistant': the barber's private chat with Tolly. Clients never see it.
 -- token: the secret a web chat keeps in the browser. phone: the number of an SMS thread.
--- mode 'agent': Tolly answers. mode 'human': a barber answers and Tolly stays quiet.
+-- mode: not used any more. Tolly always answers first; needs_attention says a barber is wanted.
 CREATE TABLE IF NOT EXISTS chat_threads (
   id SERIAL PRIMARY KEY,
   kind TEXT NOT NULL DEFAULT 'client',

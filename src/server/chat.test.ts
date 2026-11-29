@@ -119,7 +119,8 @@ test("the assistant answers in the web chat and signs once", async () => {
   const chat = await clientSees(token);
   assert.deepEqual(chat.messages.map((m: any) => m.sender), ["client", "agent"]);
   assert.equal(chat.messages[1].body, "Hi! We are open 9 to 6.\n- Tolly");
-  assert.equal(chat.mode, "agent");
+  // The chat has no "who is answering" state any more.
+  assert.equal(chat.mode, undefined);
   assert.equal(seen.calls, 1);
   // The model reads the shop facts and is told not to sign.
   assert.match(seen.prompts[0], /Our Barbershop/);
@@ -178,7 +179,6 @@ test("hand over: the chat goes to a barber and the inbox shows it", async () => 
   script([{ tool: "hand_to_barber", input: { reason: "Wants a wedding party booking." } }, "A barber will reply here soon."]);
   const token = await say("Can you do a wedding party of 8?");
   const chat = await clientSees(token);
-  assert.equal(chat.mode, "human");
   assert.equal(chat.messages.at(-1).body, "A barber will reply here soon.\n- Tolly");
 
   const list = await inbox();
@@ -189,10 +189,24 @@ test("hand over: the chat goes to a barber and the inbox shows it", async () => 
   assert.ok(detail.messages.some((m: any) => m.sender === "note" && /wedding party/.test(m.body)));
   assert.ok(!JSON.stringify(chat).includes("wedding party booking"));
 
-  // The assistant stays quiet now.
-  const seen = script(["I should not speak."]);
-  await say("Hello?", token);
-  assert.equal(seen.calls, 0);
+  // The assistant still answers what it can. The chat still waits for the barber.
+  const seen = script(["We open at 9."]);
+  await say("When do you open?", token);
+  assert.equal(seen.calls, 1);
+  assert.equal((await clientSees(token)).messages.at(-1).body, "We open at 9.\n- Tolly");
+  assert.equal((await inbox()).threads[0].needs_attention, true);
+});
+
+test("a chat that already waits for a barber gets no second notice", async () => {
+  script([{ tool: "hand_to_barber", input: { reason: "Wants a wedding party booking." } }, ""]);
+  const token = await say("Can you do a wedding party of 8?");
+  const notices = async () => (await clientSees(token)).messages.filter((m: any) => m.sender === "system").length;
+  assert.equal(await notices(), 1);
+  const seen = script([{ tool: "hand_to_barber", input: { reason: "Still asks about the wedding party." } }, ""]);
+  await say("So can you?", token);
+  assert.match(seen.prompts[1], /already asked/);
+  assert.equal(await notices(), 1);
+  assert.equal((await inbox()).needs_attention, 1);
 });
 
 test("the barber replies, then asks the assistant to answer", async () => {
@@ -200,16 +214,16 @@ test("the barber replies, then asks the assistant to answer", async () => {
   const token = await say("Hi");
   const id = (await inbox()).threads[0].id;
 
-  assert.equal((await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." })).body.thread.mode, "human");
-  let seen = script(["I should not speak."]);
-  await say("Are you there?", token);
-  assert.equal(seen.calls, 0);
+  assert.equal((await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." })).body.thread.needs_attention, false);
+  // The client answers the barber: the assistant leaves it.
+  let seen = script([{ tool: "leave_for_barber" }, "I should not speak."]);
+  await say("Hey Marcus", token);
+  assert.equal(seen.calls, 2);
 
   // The barber asks: the assistant writes the text. The client never sees the request.
   seen = script(["Yes! Come by at 3."]);
   const asked = await call("POST", `/api/chat/threads/${id}/ask`, { body: "SECRET-ASK tell him 3pm works" });
   assert.equal(asked.status, 200);
-  assert.equal(asked.body.thread.mode, "agent");
   assert.equal(asked.body.agent_name, "Tolly");
   await agent.agentIdle();
   assert.equal(seen.calls, 1);
@@ -255,7 +269,6 @@ test("asking fails: the barber is told, the client is not", async () => {
   await agent.agentIdle();
   const view = await staffSees(id);
   assert.equal(view.thread.needs_attention, true);
-  assert.equal(view.thread.mode, "human");
   assert.deepEqual((await clientSees(token)).messages.map((m: any) => m.sender), ["client", "agent"]);
 });
 
@@ -280,56 +293,57 @@ test("asking needs words, a real chat, and an assistant that is on", async () =>
   }
 });
 
-test("after the barber is quiet for a while, the assistant answers again", async () => {
+test("after a barber replies, the assistant still answers common questions", async () => {
   script(["Hi there."]);
   const token = await say("Hi");
   const id = (await inbox()).threads[0].id;
   await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here. Come at 3." });
 
-  // Soon after: the barber still has the chat.
-  let seen = script(["I should not speak."]);
-  await say("Thanks", token);
-  assert.equal(seen.calls, 0);
-  assert.equal((await staffSees(id)).thread.mode, "human");
-
-  // Much later: the assistant picks the chat up.
-  const old = new Date(Date.now() - agent.BARBER_QUIET_MS - 60_000).toISOString().replace("T", " ").replace("Z", "");
-  await db.run("UPDATE chat_messages SET created_at = ? WHERE thread_id = ? AND sender = 'staff'", [old, id]);
-  seen = script(["We are open till 6."]);
+  const seen = script(["We are open till 6."]);
   await say("When do you close?", token);
   assert.equal(seen.calls, 1);
-  assert.equal((await staffSees(id)).thread.mode, "agent");
   assert.equal((await clientSees(token)).messages.at(-1).body, "We are open till 6.\n- Tolly");
+  // The model can tell the barber's words from its own.
+  assert.match(seen.prompts[0], /\[A barber wrote\] Marcus here/);
+  assert.equal((await staffSees(id)).thread.needs_attention, false);
 });
 
-test("a chat the assistant gave to a barber stays with the barber", async () => {
+test("a barber's reply clears the wait, and the assistant answers the next question", async () => {
   script([new Error("boom")]);
   const token = await say("Are you open on Sunday?");
   const id = (await inbox()).threads[0].id;
   assert.equal((await staffSees(id)).thread.needs_attention, true);
-  await db.run("UPDATE chat_messages SET created_at = ? WHERE thread_id = ?", ["2020-01-01 00:00:00", id]);
-  const seen = script(["I should not speak."]);
+  // While it waits, the assistant still tries the next message.
+  let seen = script(["We are closed on Sunday."]);
   await say("Hello?", token);
-  assert.equal(seen.calls, 0);
-  assert.equal((await staffSees(id)).thread.mode, "human");
+  assert.equal(seen.calls, 1);
+  assert.equal((await staffSees(id)).thread.needs_attention, true);
+
+  const reply = await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." });
+  assert.equal(reply.body.thread.needs_attention, false);
+  assert.equal((await inbox()).needs_attention, 0);
+  seen = script(["A haircut is $35."]);
+  await say("How much is a haircut?", token);
+  assert.equal(seen.calls, 1);
+  assert.equal((await clientSees(token)).messages.at(-1).body, "A haircut is $35.\n- Tolly");
 });
 
-test("when a barber writes, the assistant stops by itself", async () => {
+test("when the client answers the barber, the assistant writes nothing", async () => {
   script(["Hi there."]);
   const token = await say("Hi");
   const id = (await inbox()).threads[0].id;
 
   const reply = await call("POST", `/api/chat/threads/${id}/messages`, { body: "Hey, it's Marcus. Come by at 3." });
   assert.equal(reply.status, 200);
-  assert.equal(reply.body.thread.mode, "human");
   assert.equal(reply.body.thread.staff_unread, 0);
   const chat = await clientSees(token);
   assert.equal(chat.messages.at(-1).sender, "staff");
   assert.equal(chat.messages.at(-1).body, "Hey, it's Marcus. Come by at 3.");
 
-  const seen = script(["I should not speak."]);
+  const seen = script([{ tool: "leave_for_barber" }, "I should not speak."]);
   await say("Great, see you", token);
-  assert.equal(seen.calls, 0);
+  assert.equal(seen.calls, 2);
+  assert.equal((await clientSees(token)).messages.at(-1).sender, "client");
   assert.equal((await inbox()).threads[0].staff_unread, 1);
   assert.equal((await call("POST", `/api/chat/threads/${id}/read`)).body.thread.staff_unread, 0);
 });
@@ -344,6 +358,16 @@ test("a barber who replies during a run stops the assistant's reply", async () =
   const chat = await clientSees(r.body.token);
   assert.deepEqual(chat.messages.map((m: any) => m.sender), ["client", "staff"]);
   assert.equal(chat.typing, false);
+});
+
+test("a barber who replies during a run stops a hand-over message too", async () => {
+  script([{ tool: "hand_to_barber", input: { reason: "Wants a person" } }, "A barber will reply soon."], 60);
+  const r = await call("POST", "/api/public/chat/messages", { message: "Can I talk to Marcus?" });
+  const id = (await inbox()).threads[0].id;
+  await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." });
+  await agent.agentIdle();
+  const chat = await clientSees(r.body.token);
+  assert.deepEqual(chat.messages.map((m: any) => m.sender), ["client", "staff"]);
 });
 
 test("a barber who asks during a run gets the asked message, not the old reply", async () => {
@@ -369,16 +393,11 @@ test("two requests before the assistant is free are both passed on", async () =>
   assert.equal((await clientSees(r.body.token)).messages.filter((m: any) => m.sender === "agent").length, 1);
 });
 
-test("many client messages do not bring the assistant back early", async () => {
-  script(["Hi there."]);
-  const token = await say("Hi");
-  const id = (await inbox()).threads[0].id;
-  await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." });
-  for (let i = 0; i < 35; i++) await db.run("INSERT INTO chat_messages (thread_id, sender, body) VALUES (?, 'client', ?)", [id, `Text ${i}`]);
-  const seen = script(["I should not speak."]);
-  await say("Hello?", token);
-  assert.equal(seen.calls, 0);
-  assert.equal((await staffSees(id)).thread.mode, "human");
+test("the assistant cannot stay silent when no barber wrote", async () => {
+  const seen = script([{ tool: "leave_for_barber" }, "We open at 9."]);
+  const token = await say("When do you open?");
+  assert.match(seen.prompts[1], /no barber wrote/);
+  assert.equal((await clientSees(token)).messages.at(-1).body, "We open at 9.\n- Tolly");
 });
 
 test("staff notes stay hidden from the client and from the AI", async () => {
@@ -386,8 +405,6 @@ test("staff notes stay hidden from the client and from the AI", async () => {
   const token = await say("Hi");
   const id = (await inbox()).threads[0].id;
   const saved = await call("POST", `/api/chat/threads/${id}/messages`, { body: "SECRET-NOTE he never tips", note: true });
-  // A note does not stop the assistant.
-  assert.equal(saved.body.thread.mode, "agent");
   assert.ok(saved.body.messages.some((m: any) => m.sender === "note"));
 
   const seen = script(["Anything else?"]);
@@ -484,7 +501,6 @@ test("no AI key: the chat goes to a barber and the client is told", async () => 
   agent.setAgentModel(null);
   const token = await say("Hi, anyone there?");
   const chat = await clientSees(token);
-  assert.equal(chat.mode, "human");
   assert.deepEqual(chat.messages.map((m: any) => [m.sender, m.body]).at(-1), ["system", "A barber will reply soon."]);
   assert.equal((await inbox()).needs_attention, 1);
   // Only one notice, however many messages follow.
@@ -496,7 +512,6 @@ test("the model fails: the chat goes to a barber", async () => {
   script([new Error("boom")]);
   const token = await say("Hi");
   const chat = await clientSees(token);
-  assert.equal(chat.mode, "human");
   assert.equal(chat.messages.at(-1).sender, "system");
   assert.equal((await inbox()).threads[0].needs_attention, true);
 });
@@ -758,7 +773,6 @@ test("the model fails after booking: the client still hears what was booked", as
   const receipt = chat.messages.find((m: any) => m.sender === "agent");
   assert.match(receipt.body, /Your visit is booked: Tuesday 2026-03-03 at 10:00 \(APT-\d+\)/);
   assert.match(receipt.body, /\/book\/manage\//);
-  assert.equal(chat.mode, "human");
 });
 
 test("ask after a failed run: the assistant answers the waiting client", async () => {

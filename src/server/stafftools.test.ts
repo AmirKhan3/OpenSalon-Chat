@@ -444,7 +444,7 @@ test("Tolly finds clients and the chats that wait for the barber", async () => {
   assert.deepEqual((await use("chats_needing_reply", {})).chats, []);
   const thread = await smsThreads.smsThreadForPhone(SAM);
   await db.run("INSERT INTO chat_messages (thread_id, sender, body) VALUES (?, 'client', 'Can I bring my kid?'), (?, 'note', 'Staff only note')", [thread!.id, thread!.id]);
-  await db.run("UPDATE chat_threads SET needs_attention = 1, staff_unread = 1, mode = 'human', last_message_at = utc_now() WHERE id = ?", [thread!.id]);
+  await db.run("UPDATE chat_threads SET needs_attention = 1, staff_unread = 1, last_message_at = utc_now() WHERE id = ?", [thread!.id]);
   const waiting = (await use("chats_needing_reply", {})).chats;
   assert.equal(waiting.length, 1);
   assert.deepEqual([waiting[0].name, waiting[0].channel, waiting[0].unread, waiting[0].last_message], ["Sam Lee", "text", 1, "Can I bring my kid?"]);

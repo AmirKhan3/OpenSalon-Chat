@@ -8,7 +8,7 @@ import { chatLimit } from "./ratelimit.js";
 import { parseWidgets } from "./widgets.js";
 import {
   addMessage, allMessages, assistantThread, latestMessages, assistantThreadById, createAssistantThread, createWebThread, getThread, markRead, MAX_MESSAGE,
-  messagesForClient, setMode, threadByToken, type Message, type Thread,
+  messagesForClient, setNeedsAttention, threadByToken, type Message, type Thread,
 } from "./chatstore.js";
 
 /**
@@ -44,8 +44,6 @@ const ClientMessageSchema = MessageSchema.omit({ delivery_status: true }).openap
 const PublicThreadSchema = z.object({
   token: z.string(),
   agent_name: z.string(),
-  /** "agent" while the assistant answers, "human" when a barber has the chat. */
-  mode: z.string(),
   typing: z.boolean(),
   messages: z.array(ClientMessageSchema),
 }).openapi("PublicChat");
@@ -72,7 +70,6 @@ async function publicThread(thread: Thread, after = 0) {
   return {
     token: thread.token!,
     agent_name: settings.agent_name,
-    mode: thread.mode,
     typing: isAgentRunning(thread.id),
     messages: (await messagesForClient(thread.id, after)).map(clientView),
   };
@@ -82,7 +79,7 @@ async function publicThread(thread: Thread, after = 0) {
 
 const ThreadSchema = z.object({
   id: z.number(), channel: z.string(), display_name: z.string(), phone: z.string().nullable(), client_id: z.number().nullable(),
-  mode: z.string(), needs_attention: z.boolean(), staff_unread: z.number(), last_message_at: z.string().nullable(),
+  needs_attention: z.boolean(), staff_unread: z.number(), last_message_at: z.string().nullable(),
   preview: z.string(),
 }).openapi("ChatThread");
 
@@ -92,7 +89,7 @@ type ThreadRow = Thread & { preview: string | null };
 
 const threadView = (t: ThreadRow) => ({
   id: t.id, channel: t.channel, display_name: t.display_name || (t.phone ?? "") || `Web chat #${t.id}`, phone: t.phone, client_id: t.client_id,
-  mode: t.mode, needs_attention: t.needs_attention === 1, staff_unread: t.staff_unread, last_message_at: t.last_message_at,
+  needs_attention: t.needs_attention === 1, staff_unread: t.staff_unread, last_message_at: t.last_message_at,
   preview: (t.preview ?? "").slice(0, 140),
 });
 
@@ -129,7 +126,7 @@ const readRoute = createRoute({
 
 const replyRoute = createRoute({
   method: "post", path: "/api/chat/threads/{id}/messages", tags: ["Chat"],
-  summary: "Reply to the client, or save a staff-only note. After a reply, the assistant waits while the barber talks.",
+  summary: "Reply to the client, or save a staff-only note. The assistant keeps answering common questions.",
   request: { params: IdParam, body: json(z.object({ body: Body, note: z.boolean().optional() })) },
   responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 400: errors[400], 404: errors[404] },
 });
@@ -281,8 +278,8 @@ export function registerChatRoutes(app: OpenAPIHono): void {
     if (note) {
       await addMessage(id, "note", body);
     } else {
-      // The barber is writing: the assistant waits. It answers again by itself after the barber has been quiet for a while.
-      await setMode(id, "human", false);
+      // The barber answered: the chat no longer waits for them. The assistant keeps answering what it can.
+      await setNeedsAttention(id, false);
       await addMessage(id, "staff", body);
     }
     await markRead(id);
@@ -299,8 +296,8 @@ export function registerChatRoutes(app: OpenAPIHono): void {
     if (!agentConfigured()) return c.json({ error: `${agent_name} is off right now. Write the reply yourself.` }, 400);
     // A staff-only note keeps the request. The client gets only what the assistant writes.
     await addMessage(id, "note", `You asked ${agent_name}: ${body}`);
-    // The assistant has the chat again, and answers the client from here on.
-    await setMode(id, "agent", false);
+    // The barber dealt with it: the chat no longer waits for them.
+    await setNeedsAttention(id, false);
     await markRead(id);
     kickAgent(id, publicBaseUrl(c.req.url), body);
     return c.json((await detail(id))!, 200);

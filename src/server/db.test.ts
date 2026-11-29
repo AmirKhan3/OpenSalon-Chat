@@ -100,7 +100,6 @@ test("example chats are added only when asked for, once, and show the hand-off",
     const top = list.threads[0];
     assert.equal(top.display_name, "Tony Russo");
     assert.equal(top.needs_attention, true);
-    assert.equal(top.mode, "human");
     assert.equal(top.staff_unread, 2);
     assert.equal(top.client_id, 2);
     // No phone number: a reply can never go out as a text.
