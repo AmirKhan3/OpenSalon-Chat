@@ -305,23 +305,6 @@ test("CANCEL alone stops texts, and the barber is told to check", async () => {
   }
 });
 
-test("asking the assistant to text a client who opted out is refused", async () => {
-  script(["Hi!"]);
-  await texts(JAMIE, "Hello");
-  const id = (await thread(JAMIE)).id;
-  await call("POST", `/api/chat/threads/${id}/messages`, { body: "Marcus here." });
-  await texts(JAMIE, "STOP");
-  await texts(JAMIE, "Still there?");
-  sent.length = 0;
-  const seen = script(["I must not answer."]);
-  const asked = await call("POST", `/api/chat/threads/${id}/ask`, { body: "Say hi" });
-  assert.equal(asked.status, 400);
-  assert.match(asked.body.error, /stopped texts/);
-  await agent.agentIdle();
-  assert.equal(seen.calls, 0);
-  assert.equal(sent.length, 0);
-});
-
 test("Twilio: an incoming text that carries a status is still an incoming text", async () => {
   script(["Hi Jamie!"]);
   const res = await twilioPost({ MessageSid: "SM-in-1", SmsStatus: "received", MessageStatus: "received", From: JAMIE, To: SHOP, Body: "Hello there" });

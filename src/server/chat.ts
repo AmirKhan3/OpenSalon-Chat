@@ -131,13 +131,6 @@ const replyRoute = createRoute({
   responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 400: errors[400], 404: errors[404] },
 });
 
-const askRoute = createRoute({
-  method: "post", path: "/api/chat/threads/{id}/ask", tags: ["Chat"],
-  summary: "Ask the assistant to write to the client. The client never sees the request, only the assistant's message.",
-  request: { params: IdParam, body: json(z.object({ body: Body })) },
-  responses: { 200: { description: "Thread", ...json(ThreadDetailSchema) }, 400: errors[400], 404: errors[404] },
-});
-
 /** Only the staff assistant chat carries cards. Client and inbox views never do. */
 const AssistantMessageSchema = MessageSchema.extend({
   widgets: z.array(z.object({ kind: z.string() }).passthrough()).openapi({ description: "Cards to draw under this answer." }),
@@ -283,23 +276,6 @@ export function registerChatRoutes(app: OpenAPIHono): void {
       await addMessage(id, "staff", body);
     }
     await markRead(id);
-    return c.json((await detail(id))!, 200);
-  });
-
-  app.openapi(askRoute, async (c) => {
-    const { id } = c.req.valid("param");
-    const { body } = c.req.valid("json");
-    const row = await clientThreadRow(id);
-    if (!row) return c.json({ error: "Chat not found." }, 404);
-    const { agent_name } = await getSettings();
-    if (row.opted_out === 1) return c.json({ error: `This client stopped texts. ${agent_name} cannot text them.` }, 400);
-    if (!agentConfigured()) return c.json({ error: `${agent_name} is off right now. Write the reply yourself.` }, 400);
-    // A staff-only note keeps the request. The client gets only what the assistant writes.
-    await addMessage(id, "note", `You asked ${agent_name}: ${body}`);
-    // The barber dealt with it: the chat no longer waits for them.
-    await setNeedsAttention(id, false);
-    await markRead(id);
-    kickAgent(id, publicBaseUrl(c.req.url), body);
     return c.json((await detail(id))!, 200);
   });
 

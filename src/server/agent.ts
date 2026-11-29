@@ -181,21 +181,8 @@ export function staffPrompt(settings: ShopSettings, automationRun = false, barbe
   ].filter(Boolean).join("\n\n");
 }
 
-const NOTHING_NEW = "[The client has not written anything new.]";
-
-/** The barber's private request goes in the system prompt, never in the chat. A client cannot fake it there. */
-function askPrompt(ask: string): string {
-  return [
-    "The barber just asked you, in private, to write the next message to this client. The barber's request:",
-    `"""${ask}"""`,
-    "Your next message must tell the client what the barber wants them to know. This comes first: do not just answer the client's last words.",
-    "Write it now, in your own friendly words. The client cannot see the request: do not quote it and do not say that the barber asked you.",
-    "All rules above still apply, the privacy rule too. If the request breaks a rule, do only the part that does not.",
-  ].join("\n");
-}
-
 /** Turn the saved thread into model messages. The first one is always from the user. */
-function toModelMessages(history: Message[], userSender: "client" | "staff", agentName: string, keepTail = false): ModelMessage[] {
+function toModelMessages(history: Message[], userSender: "client" | "staff", agentName: string): ModelMessage[] {
   const out: { role: "user" | "assistant"; content: string }[] = [];
   for (const message of history) {
     const role = message.sender === userSender ? "user" : "assistant";
@@ -209,11 +196,6 @@ function toModelMessages(history: Message[], userSender: "client" | "staff", age
     if (last && last.role === role) last.content += `\n${text}`;
     else if (out.length > 0 || role === "user") out.push({ role, content: text });
   }
-  if (keepTail) {
-    // The barber asked for a reply: keep what was said last, and end on the client's side.
-    if (out.length === 0 || out[out.length - 1].role === "assistant") out.push({ role: "user", content: NOTHING_NEW });
-    return out;
-  }
   // The model answers the user: nothing may follow the user's last words.
   while (out.length > 0 && out[out.length - 1].role === "assistant") out.pop();
   return out;
@@ -225,8 +207,6 @@ interface RunState {
   again: boolean; done: Promise<void>;
   /** The newest message the last run read. */
   seen?: number;
-  /** What the barber asked Tolly to tell the client. Used by the next run, once. */
-  ask?: string;
 }
 const running = new Map<number, RunState>();
 
@@ -242,17 +222,14 @@ export async function agentIdle(): Promise<void> {
 /**
  * Let Tolly answer in a thread. Returns at once; the work goes on after.
  * Only one run per thread at a time: a message that arrives during a run starts one more run after it.
- * `ask` is a barber's private request for the next message to the client.
  */
-export function kickAgent(threadId: number, baseUrl: string, ask?: string): void {
+export function kickAgent(threadId: number, baseUrl: string): void {
   const current = running.get(threadId);
   if (current) {
     current.again = true;
-    // Two requests before the next run: keep both.
-    if (ask) current.ask = current.ask ? `${current.ask}\n${ask}` : ask;
     return;
   }
-  const state: RunState = { again: false, done: Promise.resolve(), ask };
+  const state: RunState = { again: false, done: Promise.resolve() };
   running.set(threadId, state);
   state.done = (async () => {
     try {
@@ -274,8 +251,6 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
   const thread = await getThread(threadId);
   if (!thread) return;
   const staffChat = thread.kind === "assistant";
-  const ask = staffChat ? undefined : state.ask;
-  state.ask = undefined;
 
   const userSender = staffChat ? "staff" : "client";
   let history = await messagesForAgent(threadId);
@@ -284,9 +259,7 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
   const last = history[history.length - 1];
   const seen = state.seen;
   state.seen = last?.id;
-  if (ask) {
-    // The barber asked for a message: write it, whoever spoke last.
-  } else if (seen === undefined) {
+  if (seen === undefined) {
     // Notices like "A barber will reply soon." do not count as an answer.
     const spoken = history.filter((m) => m.sender !== "system").pop();
     if (!spoken || spoken.sender !== userSender) return;
@@ -300,7 +273,7 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
 
   const settings = await getSettings();
   const model = resolveModel();
-  if (!model) return giveUp(thread, "The assistant is off: no AI key is set.", !!ask);
+  if (!model) return giveUp(thread, "The assistant is off: no AI key is set.");
 
   const ctx: ClientContext = {
     threadId,
@@ -314,16 +287,16 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
     receipts: [],
   };
 
-  // True when the barber wrote or asked while Tolly was thinking: what Tolly has to say is out of date.
-  const barberStepped = async () => !ask && !staffChat && (!!state.ask || (await lastStaffMessage(threadId))?.id !== staffLast?.id);
+  // True when the barber wrote while Tolly was thinking: what Tolly has to say is out of date.
+  const barberStepped = async () => !staffChat && (await lastStaffMessage(threadId))?.id !== staffLast?.id;
 
   let text = "";
   let cards: string | null = null;
   try {
     const result = await generateText({
       model,
-      system: staffChat ? staffPrompt(settings, false, await soleBarber()) : ask ? `${clientPrompt(settings, thread)}\n\n${askPrompt(ask)}` : clientPrompt(settings, thread),
-      messages: toModelMessages(history, userSender, settings.agent_name, !!ask),
+      system: staffChat ? staffPrompt(settings, false, await soleBarber()) : clientPrompt(settings, thread),
+      messages: toModelMessages(history, userSender, settings.agent_name),
       tools: staffChat ? staffTools() : clientTools(ctx),
       stopWhen: stepCountIs(staffChat ? STAFF_MAX_STEPS : MAX_STEPS),
       abortSignal: AbortSignal.timeout(staffChat ? STAFF_TIMEOUT_MS : 90_000),
@@ -338,7 +311,7 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
       if (!ctx.wasWaiting) await addMessage(threadId, "system", "A barber will reply soon.");
       return;
     }
-    return giveUp(thread, "The assistant had an error and could not answer.", !!ask);
+    return giveUp(thread, "The assistant had an error and could not answer.");
   }
 
   if (staffChat) {
@@ -348,7 +321,7 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
 
   const fresh = await getThread(threadId);
   if (!fresh) return;
-  // The barber wrote or asked while Tolly was thinking: this reply is out of date. The client still hears what changed.
+  // The barber wrote while Tolly was thinking: this reply is out of date. The client still hears what changed.
   if (await barberStepped()) return sendReceipts(threadId, ctx, settings);
   if (ctx.handed) {
     if (text) await addMessage(threadId, "agent", sign(text, settings));
@@ -359,11 +332,11 @@ async function runOnce(threadId: number, baseUrl: string, state: RunState): Prom
     }
     return;
   }
-  // The client is talking with the barber: Tolly stays out of it. A message the barber asked for is always written.
-  if (ctx.silent && !ask) return sendReceipts(threadId, ctx, settings);
+  // The client is talking with the barber: Tolly stays out of it.
+  if (ctx.silent) return sendReceipts(threadId, ctx, settings);
   if (!text) {
     await sendReceipts(threadId, ctx, settings);
-    return giveUp(thread, "The assistant gave no answer.", !!ask);
+    return giveUp(thread, "The assistant gave no answer.");
   }
   await addMessage(threadId, "agent", sign(text, settings));
 }
@@ -376,13 +349,12 @@ async function sendReceipts(threadId: number, ctx: ClientContext, settings: Shop
 }
 
 /** Tolly cannot answer. A client goes to a barber. With `quiet`, the client is not told. The barber's own chat gets a plain notice. */
-async function giveUp(thread: Thread, reason: string, quiet = false): Promise<void> {
+async function giveUp(thread: Thread, reason: string): Promise<void> {
   if (thread.kind === "assistant") {
     await addMessage(thread.id, "system", `${reason} Add an AI key on the server (see .env.example), then try again.`);
     return;
   }
-  // When the barber asked for the message, the barber is already here: do not text the client about it.
-  await handToBarber(thread.id, reason, !quiet);
+  await handToBarber(thread.id, reason, true);
 }
 
 // ── Automation tasks ───────────────────────────────────────────────

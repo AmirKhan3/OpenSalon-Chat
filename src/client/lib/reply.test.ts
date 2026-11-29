@@ -1,38 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nextChoice, noteButtonLabel, REPLY_WAYS, replyWords } from "./reply.ts";
+import { autoAnswerNote, nextChoice, noteButtonLabel, replyWords } from "./reply.ts";
 
-test("replyWords: each way has its own words, with the assistant's name", () => {
-  assert.equal(replyWords("reply", "Tolly").send, "Send");
-  assert.equal(replyWords("ask", "Tolly").send, "Ask Tolly");
-  assert.equal(replyWords("ask", "Max").placeholder, "Tell Max what to say");
-  assert.equal(replyWords("note", "Tolly").send, "Save note");
-  assert.match(replyWords("ask", "Tolly").help, /Only Tolly reads this/);
-  assert.match(replyWords("note", "Tolly").help, /client never sees/);
+test("replyWords: a reply and a note have their own words", () => {
+  assert.equal(replyWords("reply").send, "Send");
+  assert.equal(replyWords("reply").help, "The client gets your words.");
+  assert.equal(replyWords("note").send, "Save note");
+  assert.match(replyWords("note").help, /client never sees/);
 });
 
-test("nextChoice: arrow keys move and wrap around", () => {
-  assert.equal(nextChoice(REPLY_WAYS, "reply", "ArrowRight"), "ask");
-  assert.equal(nextChoice(REPLY_WAYS, "ask", "ArrowRight"), "reply");
-  assert.equal(nextChoice(REPLY_WAYS, "reply", "ArrowLeft"), "ask");
-  assert.equal(nextChoice(REPLY_WAYS, "ask", "ArrowDown"), "reply");
-  assert.equal(nextChoice(["a", "b", "c"], "b", "ArrowUp"), "a");
-});
-
-test("a note is not a tab: the plus button starts it and stops it", () => {
-  assert.deepEqual(REPLY_WAYS, ["reply", "ask"]);
-  assert.equal(nextChoice(REPLY_WAYS, "note", "ArrowRight"), null);
+test("the plus button starts a note and stops it", () => {
   assert.equal(noteButtonLabel(false), "Add a note");
   assert.equal(noteButtonLabel(true), "Stop the note");
 });
 
-test("the reply help says the assistant keeps answering", () => {
-  assert.match(replyWords("reply", "Tolly").help, /Tolly still answers common questions/);
+test("the line above the box says the assistant answers common questions, by its own name", () => {
+  assert.equal(autoAnswerNote("Tolly"), "Tolly will auto-answer common questions.");
+  assert.equal(autoAnswerNote("Max"), "Max will auto-answer common questions.");
+});
+
+test("nextChoice: arrow keys move and wrap around", () => {
+  assert.equal(nextChoice(["a", "b", "c"], "a", "ArrowRight"), "b");
+  assert.equal(nextChoice(["a", "b", "c"], "c", "ArrowDown"), "a");
+  assert.equal(nextChoice(["a", "b", "c"], "a", "ArrowLeft"), "c");
+  assert.equal(nextChoice(["a", "b", "c"], "b", "ArrowUp"), "a");
 });
 
 test("nextChoice: other keys and unknown choices do nothing", () => {
-  assert.equal(nextChoice(REPLY_WAYS, "reply", "Enter"), null);
-  assert.equal(nextChoice(REPLY_WAYS, "reply", "a"), null);
+  assert.equal(nextChoice(["a", "b"], "a", "Enter"), null);
   assert.equal(nextChoice(["a", "b"], "z", "ArrowRight"), null);
   assert.equal(nextChoice([], "z", "ArrowRight"), null);
 });
