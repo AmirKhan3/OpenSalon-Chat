@@ -162,3 +162,55 @@ export function startsNewMoment(previous: string | null | undefined, current: st
   if (Number.isNaN(before)) return true;
   return now - before >= 15 * MINUTE;
 }
+
+/**
+ * What a touch on the chat turns into, once the finger has moved `dx` across and `dy` down.
+ * "wait": too small to tell. "drag": a swipe that moves the chat. "no": a scroll, or a swipe the wrong way.
+ * With the list of chats open, only a swipe to the left counts: it closes the list.
+ * With it closed, a swipe either way turns the dial to another chat.
+ */
+export function swipeKind(dx: number, dy: number, open: boolean): "wait" | "drag" | "no" {
+  if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return "wait";
+  if (Math.abs(dx) <= Math.abs(dy) * 1.2) return "no";
+  return open && dx > 0 ? "no" : "drag";
+}
+
+/**
+ * The chats in dial order, by name: a new chat on the far left, then the main chat, then the side chats, newest first.
+ * `current` is the open chat. A side chat the list does not know yet takes the place right after the main chat.
+ */
+export function dialOrder(sideIds: number[], current: string): string[] {
+  const order = ["new", "main", ...sideIds.map(String)];
+  if (!order.includes(current)) order.splice(2, 0, current);
+  return order;
+}
+
+/** The chat one step along the dial: -1 is to the left, 1 to the right. Null at either end. */
+export function dialStep(order: string[], current: string, dir: -1 | 1): string | null {
+  const at = order.indexOf(current);
+  return at < 0 ? null : order[at + dir] ?? null;
+}
+
+/**
+ * Which way the dial turns when the finger lifts after moving `dx` on a screen `width` wide.
+ * The finger pulls the next chat in: a swipe to the right brings the chat on the left (-1), a swipe to the left the one on the right (1).
+ * A quick flick turns it. So does a drag past a third of the screen. Anything less leaves the chat where it is (0).
+ */
+export function dialTurn(dx: number, width: number, speed: number): -1 | 0 | 1 {
+  if (width <= 0) return 0;
+  if (speed > 0.4 || dx > width / 3) return -1;
+  if (speed < -0.4 || dx < -width / 3) return 1;
+  return 0;
+}
+
+/**
+ * Where the chat settles when the finger lifts: true leaves the list of chats open.
+ * `at` is how far the chat has moved, `width` how far it can move, `speed` the finger's speed in pixels per millisecond (to the right is positive).
+ * A quick flick wins. A slow drag goes to the nearer side.
+ */
+export function swipeEnd(at: number, width: number, speed: number): boolean {
+  if (width <= 0) return false;
+  if (speed > 0.4) return true;
+  if (speed < -0.4) return false;
+  return at > width / 2;
+}

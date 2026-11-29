@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, shouldResetScroll, startsNewMoment, tabFor, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, shouldResetScroll, dialOrder, dialStep, dialTurn, startsNewMoment, swipeEnd, swipeKind, tabFor, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -164,4 +164,49 @@ test("a chat list preview is one plain line", () => {
   assert.equal(plainPreview("# Report\n\n- **$120** today\n- 3 visits"), "Report • $120 today • 3 visits");
   assert.equal(plainPreview("2 ** 3 is 8"), "2 ** 3 is 8");
   assert.equal(plainPreview(""), "");
+});
+
+test("a sideways swipe moves the chat, and a scroll does not", () => {
+  assert.equal(swipeKind(3, 2, false), "wait");
+  assert.equal(swipeKind(20, 4, false), "drag");
+  assert.equal(swipeKind(6, 30, false), "no");
+  assert.equal(swipeKind(12, 11, false), "no");
+  assert.equal(swipeKind(-20, 2, false), "drag");
+  assert.equal(swipeKind(-20, 2, true), "drag");
+  assert.equal(swipeKind(20, 2, true), "no");
+});
+
+test("the chat settles on the nearer side, and a quick flick wins", () => {
+  assert.equal(swipeEnd(200, 320, 0), true);
+  assert.equal(swipeEnd(100, 320, 0), false);
+  assert.equal(swipeEnd(40, 320, 0.9), true);
+  assert.equal(swipeEnd(300, 320, -0.9), false);
+  assert.equal(swipeEnd(10, 0, 2), false);
+});
+
+test("the dial starts with a new chat, then the main chat, then the side chats", () => {
+  assert.deepEqual(dialOrder([9, 4], "main"), ["new", "main", "9", "4"]);
+  assert.deepEqual(dialOrder([], "new"), ["new", "main"]);
+  // A chat made a moment ago is not in the list yet. It sits next to the main chat.
+  assert.deepEqual(dialOrder([9, 4], "12"), ["new", "main", "12", "9", "4"]);
+});
+
+test("one step on the dial goes to the next chat, and stops at the ends", () => {
+  const order = dialOrder([9, 4], "main");
+  assert.equal(dialStep(order, "main", -1), "new");
+  assert.equal(dialStep(order, "main", 1), "9");
+  assert.equal(dialStep(order, "9", 1), "4");
+  assert.equal(dialStep(order, "4", 1), null);
+  assert.equal(dialStep(order, "new", -1), null);
+  assert.equal(dialStep(order, "77", 1), null);
+});
+
+test("a swipe to the right turns the dial to the left, and a small move does not turn it", () => {
+  assert.equal(dialTurn(200, 375, 0.1), -1);
+  assert.equal(dialTurn(-200, 375, -0.1), 1);
+  assert.equal(dialTurn(40, 375, 0.9), -1);
+  assert.equal(dialTurn(-40, 375, -0.9), 1);
+  assert.equal(dialTurn(60, 375, 0.1), 0);
+  assert.equal(dialTurn(-60, 375, -0.1), 0);
+  assert.equal(dialTurn(300, 0, 2), 0);
 });

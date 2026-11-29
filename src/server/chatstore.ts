@@ -20,6 +20,8 @@ export interface Thread {
   client_id: number | null; display_name: string; mode: Mode; needs_attention: number; staff_unread: number;
   /** 1 when the client texted STOP. */
   opted_out: number;
+  /** 1 for the barber's one main chat with the assistant. */
+  is_main: number;
   last_message_at: string | null; created_at: string; updated_at: string;
 }
 
@@ -49,11 +51,19 @@ export async function createWebThread(): Promise<Thread> {
   return (await getThread(Number(created.lastInsertRowid)))!;
 }
 
-/** The barber's first private chat with the assistant. It is made when there is none. */
+/**
+ * The barber's main chat with the assistant. There is one, and it is always there.
+ * The first chat from before there were many (it is called "Assistant") becomes the main chat.
+ */
 export async function assistantThread(): Promise<Thread> {
-  const found = await get<Thread>("SELECT * FROM chat_threads WHERE kind = 'assistant' ORDER BY id LIMIT 1");
-  if (found) return found;
-  return createAssistantThread("Assistant");
+  const main = await get<Thread>("SELECT * FROM chat_threads WHERE kind = 'assistant' AND is_main = 1 ORDER BY id LIMIT 1");
+  if (main) return main;
+  const first = await get<Thread>("SELECT * FROM chat_threads WHERE kind = 'assistant' ORDER BY id LIMIT 1")
+    ?? await createAssistantThread("Assistant");
+  await run("UPDATE chat_threads SET is_main = 1 WHERE id = ?", [first.id]);
+  // Two requests at once may both get here. The oldest chat stays the main one, and both read it.
+  await run("UPDATE chat_threads SET is_main = 0 WHERE is_main = 1 AND id <> (SELECT MIN(id) FROM chat_threads WHERE kind = 'assistant' AND is_main = 1)");
+  return (await get<Thread>("SELECT * FROM chat_threads WHERE kind = 'assistant' AND is_main = 1 ORDER BY id LIMIT 1"))!;
 }
 
 /** The longest title of a private chat. */
@@ -136,6 +146,12 @@ async function deliver(thread: Thread, message: Message): Promise<Message> {
 /** Everything in the thread, notes too. For staff only. */
 export function allMessages(threadId: number): Promise<Message[]> {
   return query<Message>("SELECT * FROM chat_messages WHERE thread_id = ? ORDER BY id", [threadId]);
+}
+
+/** The newest messages of a thread, oldest first, notes too. For staff only. A chat that never ends stays quick to load. */
+export async function latestMessages(threadId: number, limit = 200): Promise<Message[]> {
+  const rows = await query<Message>("SELECT * FROM chat_messages WHERE thread_id = ? ORDER BY id DESC LIMIT ?", [threadId, limit]);
+  return rows.reverse();
 }
 
 /** What the client may see: no notes. */

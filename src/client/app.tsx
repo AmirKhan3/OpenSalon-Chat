@@ -183,7 +183,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
         </main>
         {showTolly && (
           <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-20 px-3 md:static md:mx-auto md:w-full md:max-w-3xl md:px-4 md:pb-4 md:pt-2 print:hidden">
-            <TollyBar screen={view} onSent={(thread) => navigate(`/assistant/${thread}`)} />
+            <TollyBar screen={view} onSent={() => navigate("/assistant")} />
           </div>
         )}
         </div>

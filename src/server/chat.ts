@@ -7,7 +7,7 @@ import { clientIp } from "./auth.js";
 import { chatLimit } from "./ratelimit.js";
 import { parseWidgets } from "./widgets.js";
 import {
-  addMessage, allMessages, assistantThread, assistantThreadById, createAssistantThread, createWebThread, getThread, markRead, MAX_MESSAGE,
+  addMessage, allMessages, assistantThread, latestMessages, assistantThreadById, createAssistantThread, createWebThread, getThread, markRead, MAX_MESSAGE,
   messagesForClient, setMode, threadByToken, type Message, type Thread,
 } from "./chatstore.js";
 
@@ -150,30 +150,11 @@ const AssistantSchema = z.object({
   agent_name: z.string(), configured: z.boolean(), thinking: z.boolean(), messages: z.array(AssistantMessageSchema),
 }).openapi("AssistantChat");
 
-const assistantRoute = createRoute({
-  method: "get", path: "/api/assistant", tags: ["Assistant"], summary: "The barber's private chat with the assistant.",
-  responses: { 200: { description: "Chat", ...json(AssistantSchema) } },
-});
-
-const assistantSendRoute = createRoute({
-  method: "post", path: "/api/assistant/messages", tags: ["Assistant"], summary: "Ask the assistant. The answer arrives a moment later.",
-  request: { body: json(z.object({ body: Body })) },
-  responses: { 200: { description: "Chat", ...json(AssistantSchema) }, 400: errors[400] },
-});
-
-async function assistantView() {
-  const thread = await assistantThread();
-  const settings = await getSettings();
-  return {
-    agent_name: settings.agent_name, configured: agentConfigured(), thinking: isAgentRunning(thread.id),
-    messages: (await allMessages(thread.id)).map((m) => ({ ...view(m), widgets: m.sender === "agent" ? parseWidgets(m.widgets) : [] })),
-  };
-}
-
 // ── The barber's chats with the assistant: many, each about one thing ──
 
 const AssistantThreadSchema = z.object({
-  id: z.number(), title: z.string(), preview: z.string(), last_message_at: z.string().nullable(),
+  id: z.number(), title: z.string(),
+  main: z.boolean().openapi({ description: "The one main chat. The others are side chats." }), preview: z.string(), last_message_at: z.string().nullable(),
   thinking: z.boolean().openapi({ description: "The assistant is writing an answer in this chat." }),
   unread: z.boolean().openapi({ description: "The assistant answered and the barber has not opened the chat yet." }),
 }).openapi("AssistantThread");
@@ -184,8 +165,19 @@ const AssistantThreadsSchema = z.object({
 
 const AssistantThreadDetailSchema = AssistantSchema.extend({ id: z.number(), title: z.string() }).openapi("AssistantThreadDetail");
 
+const assistantRoute = createRoute({
+  method: "get", path: "/api/assistant", tags: ["Assistant"], summary: "The barber's main chat with the assistant. Opening it marks it as read.",
+  responses: { 200: { description: "Chat", ...json(AssistantThreadDetailSchema) } },
+});
+
+const assistantSendRoute = createRoute({
+  method: "post", path: "/api/assistant/messages", tags: ["Assistant"], summary: "Write in the main chat. The answer arrives a moment later.",
+  request: { body: json(z.object({ body: Body })) },
+  responses: { 200: { description: "Chat", ...json(AssistantThreadDetailSchema) }, 400: errors[400] },
+});
+
 const assistantThreadsRoute = createRoute({
-  method: "get", path: "/api/assistant/threads", tags: ["Assistant"], summary: "The barber's chats with the assistant, newest first.",
+  method: "get", path: "/api/assistant/threads", tags: ["Assistant"], summary: "The barber's chats with the assistant, newest first. The main chat is one of them once it has a message.",
   responses: { 200: { description: "Chats", ...json(AssistantThreadsSchema) } },
 });
 
@@ -222,12 +214,12 @@ function isThinking(threadId: number, lastSender: string | null | undefined, las
   return age >= 0 && age < THINKING_SECONDS;
 }
 
-/** The first chat was called "Assistant" before there were many. */
-const threadTitle = (t: Thread) => (!t.display_name || t.display_name === "Assistant" ? "Earlier chat" : t.display_name);
+/** The main chat has one fixed name. A chat called "Assistant" that is not the main chat is from before there were many. */
+const threadTitle = (t: Thread) => (t.is_main ? "Main chat" : !t.display_name || t.display_name === "Assistant" ? "Earlier chat" : t.display_name);
 
 async function assistantThreadView(thread: Thread) {
   const settings = await getSettings();
-  const messages = await allMessages(thread.id);
+  const messages = await latestMessages(thread.id);
   const last = messages[messages.length - 1];
   return {
     id: thread.id, title: threadTitle(thread),
@@ -315,13 +307,18 @@ export function registerChatRoutes(app: OpenAPIHono): void {
   });
 
   // ── The barber's own assistant ──
-  app.openapi(assistantRoute, async (c) => c.json(await assistantView(), 200));
+  app.openapi(assistantRoute, async (c) => {
+    const thread = await assistantThread();
+    await markRead(thread.id);
+    return c.json(await assistantThreadView(thread), 200);
+  });
 
   app.openapi(assistantSendRoute, async (c) => {
     const thread = await assistantThread();
     await addMessage(thread.id, "staff", c.req.valid("json").body);
+    await markRead(thread.id);
     kickAgent(thread.id, publicBaseUrl(c.req.url));
-    return c.json(await assistantView(), 200);
+    return c.json(await assistantThreadView(thread), 200);
   });
 
   app.openapi(assistantThreadsRoute, async (c) => {
@@ -338,7 +335,7 @@ export function registerChatRoutes(app: OpenAPIHono): void {
       threads: rows.map((t) => {
         const thinking = isThinking(t.id, t.last_sender, t.last_at);
         return {
-          id: t.id, title: threadTitle(t), preview: (t.preview ?? "").slice(0, 140), last_message_at: t.last_message_at,
+          id: t.id, title: threadTitle(t), main: t.is_main === 1, preview: (t.preview ?? "").slice(0, 140), last_message_at: t.last_message_at,
           // The dots and the dot badge never show together.
           thinking, unread: !thinking && t.staff_unread > 0,
         };

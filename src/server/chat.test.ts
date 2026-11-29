@@ -561,8 +561,75 @@ test("the barber's assistant chat is private and unsigned", async () => {
   assert.match(off.messages.at(-1).body, /no AI key/);
 });
 
+test("the main chat is always the same chat, and the side chats stay apart", async () => {
+  // It is there before the first message, with no messages.
+  const empty = (await call("GET", "/api/assistant")).body;
+  assert.equal(empty.title, "Main chat");
+  assert.deepEqual(empty.messages, []);
+  // A chat with no message is not in the list. The screen shows the main chat on its own.
+  let list = (await call("GET", "/api/assistant/threads")).body;
+  assert.deepEqual(list.threads, []);
+
+  script(["Main answer."]);
+  const sent = await call("POST", "/api/assistant/messages", { body: "A main question" });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.id, empty.id);
+  assert.equal(sent.body.title, "Main chat");
+  assert.equal(sent.body.thinking, true);
+  await agent.agentIdle();
+
+  // The answer waits with a dot until the main chat is opened.
+  list = (await call("GET", "/api/assistant/threads")).body;
+  assert.deepEqual(list.threads.map((t: any) => [t.id, t.title, t.main]), [[empty.id, "Main chat", true]]);
+  assert.equal(list.threads[0].unread, true);
+  assert.equal(list.threads[0].preview, "Main answer.");
+  assert.deepEqual((await call("GET", "/api/assistant")).body.messages.map((m: any) => m.body), ["A main question", "Main answer."]);
+  assert.equal((await call("GET", "/api/assistant/threads")).body.threads[0].unread, false);
+
+  // A side chat is a different chat. It is never the main one.
+  script(["Side answer."]);
+  const side = await call("POST", "/api/assistant/threads", { body: "A side question" });
+  await agent.agentIdle();
+  assert.notEqual(side.body.id, empty.id);
+  list = (await call("GET", "/api/assistant/threads")).body;
+  assert.deepEqual(list.threads.filter((t: any) => t.main).map((t: any) => t.id), [empty.id]);
+  assert.equal(list.threads.find((t: any) => t.id === side.body.id).main, false);
+
+  // The main chat keeps going in the same place, and does not read the side chat.
+  const seen = script(["Still here."]);
+  const again = await call("POST", "/api/assistant/messages", { body: "And again" });
+  await agent.agentIdle();
+  assert.equal(again.body.id, empty.id);
+  assert.match(seen.prompts[0], /Main answer\./);
+  assert.doesNotMatch(seen.prompts[0], /Side answer\./);
+  assert.equal((await call("GET", "/api/assistant")).body.messages.length, 4);
+  // The main chat also opens by its number.
+  assert.equal((await call("GET", `/api/assistant/threads/${empty.id}`)).body.title, "Main chat");
+  assert.equal((await call("POST", "/api/assistant/messages", { body: "  " })).status, 400);
+});
+
+test("the first chat from before becomes the main chat, and a long chat shows its newest part", async () => {
+  const store = await import("./chatstore.js");
+  const old = await store.createAssistantThread("Assistant");
+  const other = await store.createAssistantThread("Another topic");
+  await store.addMessage(other.id, "staff", "Something else");
+  for (let i = 1; i <= 205; i += 1) await store.addMessage(old.id, "staff", `Line ${i}`);
+
+  const main = (await call("GET", "/api/assistant")).body;
+  assert.equal(main.id, old.id);
+  assert.equal(main.title, "Main chat");
+  assert.equal(main.messages.length, 200);
+  assert.equal(main.messages[0].body, "Line 6");
+  assert.equal(main.messages.at(-1).body, "Line 205");
+  // Asking again makes no second main chat.
+  await Promise.all([store.assistantThread(), store.assistantThread()]);
+  const list = (await call("GET", "/api/assistant/threads")).body;
+  assert.equal(list.threads.length, 2);
+  assert.deepEqual(list.threads.filter((t: any) => t.main).map((t: any) => t.id), [old.id]);
+});
+
 test("each question to the assistant starts a chat of its own", async () => {
-  // The first chat, from before there were many, is kept and listed.
+  // The main chat is kept and listed.
   script(["Old answer."]);
   await call("POST", "/api/assistant/messages", { body: "An old question" });
   await agent.agentIdle();
@@ -576,7 +643,7 @@ test("each question to the assistant starts a chat of its own", async () => {
 
   // While the assistant works, the row shows the typing dots and no dot badge.
   let list = (await call("GET", "/api/assistant/threads")).body;
-  assert.deepEqual(list.threads.map((t: any) => t.title), ["How much did I make today?", "Earlier chat"]);
+  assert.deepEqual(list.threads.map((t: any) => t.title), ["How much did I make today?", "Main chat"]);
   assert.equal(list.threads[0].id, made.body.id);
   assert.equal(list.threads[0].thinking, true);
   assert.equal(list.threads[0].unread, false);

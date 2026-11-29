@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { cn } from "@/lib/utils";
+import { chatLogin, rememberChat } from "@/lib/chat-cache";
 import { HINT_STAY_MS, letterDelays, tollyHints } from "@/lib/phone-nav";
 import type { View } from "../types";
 
@@ -115,11 +116,11 @@ export function TollyInput({ id, name, hints, onSend, className }: { id: string;
 }
 
 /**
- * The assistant's input on the other screens. Sending a message starts a new
- * chat with the assistant and opens it, where the answer shows.
+ * The assistant's input on the other screens. Sending a message adds it to the
+ * main chat with the assistant and opens that chat, where the answer shows.
  * The grey hint in the box changes with the screen.
  */
-export function TollyBar({ screen, onSent }: { screen: View; onSent: (threadId: number) => void }) {
+export function TollyBar({ screen, onSent }: { screen: View; onSent: () => void }) {
   const [name, setName] = useState("Tolly");
   const [error, setError] = useState<string | null>(null);
 
@@ -133,14 +134,15 @@ export function TollyBar({ screen, onSent }: { screen: View; onSent: (threadId: 
 
   const send = async (body: string) => {
     setError(null);
-    let thread: { id: number };
     try {
-      thread = await api<{ id: number }>("POST", "/api/assistant/threads", { body });
+      const asked = chatLogin();
+      // The main chat opens with this message in it, with no wait.
+      rememberChat("/api/assistant", await api<unknown>("POST", "/api/assistant/messages", { body }), asked);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send. Try again.");
       throw err;
     }
-    onSent(thread.id);
+    onSent();
   };
 
   return (

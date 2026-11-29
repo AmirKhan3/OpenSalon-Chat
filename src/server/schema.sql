@@ -194,6 +194,9 @@ CREATE TABLE IF NOT EXISTS chat_threads (
   updated_at TEXT DEFAULT utc_now()
 );
 
+-- is_main 1: the barber's one main chat with the assistant. It is always there. The other private chats are side chats.
+ALTER TABLE chat_threads ADD COLUMN IF NOT EXISTS is_main INTEGER NOT NULL DEFAULT 0;
+
 -- sender: client | agent | staff | system | note.
 -- 'note' is for staff only. Clients and the AI never see notes.
 -- delivery_status: for texts, 'sent' or 'failed: <reason>'. Empty for web chat.
