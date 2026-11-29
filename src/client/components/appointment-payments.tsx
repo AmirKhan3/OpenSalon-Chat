@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { TrashIcon } from "@heroicons/react/24/outline";
+import { QrCodeIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { useApp } from "../context";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmSheet } from "./confirm-sheet";
+import { PayQrSheet, StripePaymentPrompt, type PayLink, type StripePayment } from "./pay-qr";
 
 interface Payment {
   id: number; kind: "payment" | "refund"; method: string; method_name: string;
@@ -35,6 +36,11 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
   const [removing, setRemoving] = useState<Payment | null>(null);
   // Kept apart from `removing`, so the question stays the same while the sheet slides away.
   const [asking, setAsking] = useState(false);
+  const [link, setLink] = useState<PayLink | null>(null);
+  const [making, setMaking] = useState(false);
+  // Card payments taken in the Stripe app that are not on a booking yet.
+  const [taken, setTaken] = useState<StripePayment[]>([]);
+  const [matching, setMatching] = useState(false);
 
   const show = (next: PaymentView) => {
     setView(next);
@@ -52,7 +58,63 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
     return () => { live = false; };
   }, [appointmentId, totalPrice]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    let live = true;
+    api<{ payments: StripePayment[] }>("GET", "/api/stripe/payments/unmatched")
+      .then((res) => { if (live) setTaken(res.payments); })
+      .catch(() => undefined); // The panel works without this list.
+    return () => { live = false; };
+  }, [appointmentId]);
+
   const canComplete = status !== "completed" && status !== "cancelled";
+
+  const reload = async () => {
+    show(await api<PaymentView>("GET", `/api/appointments/${appointmentId}/payments`));
+  };
+
+  /** Show a QR code for the amount and tip in the form. */
+  const showQr = async () => {
+    const paid = Number(amount || 0);
+    const extra = Number(tip || 0);
+    if (!Number.isFinite(paid) || !Number.isFinite(extra) || paid < 0 || extra < 0 || paid + extra <= 0) {
+      setError("Enter an amount above zero.");
+      return;
+    }
+    setMaking(true);
+    try {
+      setLink(await api<PayLink>("POST", `/api/appointments/${appointmentId}/pay-link`, {
+        amount: paid, tip: extra, complete: complete && canComplete,
+      }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setMaking(false);
+    }
+  };
+
+  /** The money from the QR code is in. Show it, and the new status if the visit was completed. */
+  const qrPaid = async () => {
+    try {
+      await reload();
+      if (complete && canComplete) await selectAppointment(appointmentId);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const answer = async (payment: StripePayment, add: boolean) => {
+    setMatching(true);
+    try {
+      if (add) await api("POST", `/api/stripe/payments/${payment.id}/match`, { appointment_id: appointmentId });
+      else await api("POST", `/api/stripe/payments/${payment.id}/ignore`);
+      setTaken((list) => list.filter((p) => p.id !== payment.id));
+      if (add) await reload();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setMatching(false);
+    }
+  };
 
   const record = async (e: Event) => {
     e.preventDefault();
@@ -127,6 +189,10 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
               <span>Still due: <strong className={view.due > 0 ? "text-destructive" : ""}>{money(view.due)}</strong></span>
             </div>
 
+            {status !== "cancelled" && view.due > 0 && taken.slice(0, 2).map((p) => (
+              <StripePaymentPrompt key={p.id} payment={p} busy={matching} onAdd={() => answer(p, true)} onIgnore={() => answer(p, false)} />
+            ))}
+
             <form className="space-y-3 border-t pt-4" onSubmit={record}>
               <p className="text-sm font-medium">Record payment</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -154,13 +220,22 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
                 </label>
               )}
               <p className="text-xs text-muted-foreground">
-                Took the card with tap to pay in the Stripe app? Record it here as "Card / tap to pay".
+                Took the card with tap to pay in the Stripe app? Record it here as "Card / tap to pay". Or show a QR code and your client pays on their own phone.
               </p>
-              <Button type="submit" size="sm" disabled={saving}>{saving ? "Saving..." : "Record payment"}</Button>
+              <div className="grid grid-cols-1 gap-2 sm:flex">
+                <Button type="submit" className="h-11 md:h-9" disabled={saving}>{saving ? "Saving..." : "Record payment"}</Button>
+                {status !== "cancelled" && (
+                  <Button type="button" variant="outline" className="h-11 md:h-9" disabled={making} onClick={showQr}>
+                    <QrCodeIcon className="mr-2 h-5 w-5" aria-hidden="true" />
+                    {making ? "Making the code..." : "Show QR code to pay"}
+                  </Button>
+                )}
+              </div>
             </form>
           </>
         )}
       </CardContent>
+      <PayQrSheet appointmentId={appointmentId} link={link} onClose={() => setLink(null)} onPaid={qrPaid} />
       <ConfirmSheet
         open={asking}
         title={removing ? `Remove this ${removing.kind} of ${money(Math.abs(removing.amount + removing.tip))}?` : "Remove this payment?"}

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * Stripe, through its HTTP API. Only what pre-pay needs: make a Checkout
+ * Stripe, through its HTTP API. Only what pre-pay and QR code payments need: make a Checkout
  * session, expire one, refund a payment, and check a webhook signature.
  *
  * Tests install a fake with setStripeClient(), so they never use the network.
@@ -17,6 +17,8 @@ export interface CheckoutInput {
   successUrl: string;
   cancelUrl: string;
   email?: string;
+  /** "prepay" (the default) when booking, "pay_link" for a QR code payment at the shop. */
+  kind?: "prepay" | "pay_link";
 }
 
 export interface CheckoutSession { id: string; url: string }
@@ -89,7 +91,14 @@ const httpClient: StripeClient = {
       "payment_intent_data[metadata][appointment_id]": id,
     };
     if (input.email) params.customer_email = input.email;
-    const session = await stripePost("checkout/sessions", params, `tolly-checkout-${id}-${input.expiresAt}`);
+    const kind = input.kind ?? "prepay";
+    params["metadata[kind]"] = kind;
+    params["payment_intent_data[metadata][kind]"] = kind;
+    // A second QR code for another amount must not get the first one's page back.
+    const key = kind === "pay_link"
+      ? `tolly-pay-${id}-${input.amountCents}-${input.expiresAt}`
+      : `tolly-checkout-${id}-${input.expiresAt}`;
+    const session = await stripePost("checkout/sessions", params, key);
     if (!session?.id || !session?.url) throw new Error("Stripe did not return a checkout link.");
     return { id: session.id, url: session.url };
   },

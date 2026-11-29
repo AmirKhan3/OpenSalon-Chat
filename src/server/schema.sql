@@ -273,6 +273,41 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE INDEX IF NOT EXISTS idx_payments_paid_on ON payments(paid_on);
 CREATE INDEX IF NOT EXISTS idx_payments_appointment ON payments(appointment_id);
 
+-- A payment page the barber shows as a QR code. The client pays on their own phone.
+-- status: open | paid | ended. complete = 1: mark the visit completed when the money arrives.
+CREATE TABLE IF NOT EXISTS pay_links (
+  id SERIAL PRIMARY KEY,
+  appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+  session_id TEXT NOT NULL UNIQUE,
+  url TEXT NOT NULL,
+  amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+  tip DOUBLE PRECISION NOT NULL DEFAULT 0,
+  complete INTEGER NOT NULL DEFAULT 0,
+  payment_intent TEXT,
+  status TEXT NOT NULL DEFAULT 'open',
+  expires_at TEXT NOT NULL,
+  created_at TEXT DEFAULT utc_now()
+);
+CREATE INDEX IF NOT EXISTS idx_pay_links_appointment ON pay_links(appointment_id);
+CREATE INDEX IF NOT EXISTS idx_pay_links_intent ON pay_links(payment_intent);
+
+-- Card payments taken outside Tolly, for example tap to pay in the Stripe app.
+-- Stripe tells us about each one. status: unmatched | matched | ignored.
+-- paid_at: when Stripe took it (UTC). paid_on: the shop-local date.
+CREATE TABLE IF NOT EXISTS stripe_payments (
+  id SERIAL PRIMARY KEY,
+  payment_intent TEXT NOT NULL UNIQUE,
+  charge_id TEXT NOT NULL DEFAULT '',
+  amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+  card_last4 TEXT NOT NULL DEFAULT '',
+  paid_at TEXT NOT NULL,
+  paid_on TEXT NOT NULL,
+  appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'unmatched',
+  created_at TEXT DEFAULT utc_now()
+);
+CREATE INDEX IF NOT EXISTS idx_stripe_payments_status ON stripe_payments(status, id);
+
 -- calendar_token: the secret in a barber's calendar feed link.
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS calendar_token TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_calendar_token ON staff(calendar_token);

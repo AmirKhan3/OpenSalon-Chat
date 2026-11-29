@@ -34,6 +34,8 @@ export function ManagePage({ token }: { token: string }) {
 
   // Stripe sends the client back here with ?paid=1. The payment can take a moment to arrive.
   const justPaid = useMemo(() => new URLSearchParams(window.location.search).get("paid") === "1", []);
+  // Back from a QR code payment in the shop.
+  const thanks = useMemo(() => new URLSearchParams(window.location.search).get("thanks") === "1", []);
   const [checks, setChecks] = useState(0);
   // The link in a text ends with ?calendar=1. It points the client at the calendar buttons.
   const fromCalendarLink = useMemo(() => new URLSearchParams(window.location.search).get("calendar") === "1", []);
@@ -133,6 +135,7 @@ export function ManagePage({ token }: { token: string }) {
           </div>
         )}
 
+        {thanks && <p role="status" className="text-sm text-cream">Thank you. Your payment was received.</p>}
         {waitingForPayment && <p role="status" className="text-sm text-dim">Checking your payment...</p>}
         {!waitingForPayment && justPaid && booking.status === "pending" && (
           <p role="status" className="text-sm text-dim">Your payment has not arrived yet. This can take a minute. Reload this page to check again.</p>

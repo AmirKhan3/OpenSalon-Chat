@@ -165,6 +165,9 @@
   --cast-action: rgba(40, 52, 63, 0.35);
 
   /* Status. Each has a strong color, a soft fill, and text for the soft fill. */
+  /* A QR code is always dark on white, in light and dark mode, so cameras can read it. */
+  --qr-paper: #ffffff;
+  --qr-ink: #111111;
   --success: #1e6650; /* bottle green: active, paid, online */
   --success-soft: #dfeee7;
   --success-foreground: #174f3e;

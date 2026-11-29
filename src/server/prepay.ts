@@ -7,6 +7,7 @@ import { emitBookingEvent } from "./events.js";
 import { daysBetween, shopNow, wallClock } from "./shoptime.js";
 import { getStripe, stripeConnected, stripeCurrency, verifyWebhook } from "./stripe.js";
 import { cents as dollars, recordPayment } from "./payments.js";
+import { chargeSucceeded, otherChargeRefunded, payLinkEnded, payLinkPaid, readCharge } from "./paylinks.js";
 
 /**
  * Pre-pay: the client pays part or all of the price when they book.
@@ -210,10 +211,11 @@ async function recordPrepay(appointmentId: number, amount: number, sessionId: st
   if (!saved.ok) console.error("The pre-pay was not saved as a payment:", saved.error);
 }
 
-/** Card refunds already saved for a booking, as a positive number. */
+/** Pre-pay refunds already saved for a booking, as a positive number. Refunds of QR code payments ("pl:") are not pre-pay. */
 async function refundedSoFar(appointmentId: number): Promise<number> {
   const row = await get<{ total: number }>(
-    "SELECT COALESCE(SUM(amount + tip), 0) AS total FROM payments WHERE appointment_id = ? AND kind = 'refund' AND method = 'card_online'",
+    `SELECT COALESCE(SUM(amount + tip), 0) AS total FROM payments
+     WHERE appointment_id = ? AND kind = 'refund' AND method = 'card_online' AND (stripe_ref IS NULL OR stripe_ref NOT LIKE 'pl:%')`,
     [appointmentId]);
   return dollars(-Number(row?.total ?? 0));
 }
@@ -349,7 +351,8 @@ export function registerStripeRoutes(app: OpenAPIHono): void {
   /**
    * Stripe calls this. No login: the signature is the proof.
    * In Stripe, send: checkout.session.completed, checkout.session.async_payment_succeeded,
-   * checkout.session.async_payment_failed, checkout.session.expired, charge.refunded.
+   * checkout.session.async_payment_failed, checkout.session.expired, charge.refunded, charge.succeeded.
+   * charge.succeeded brings in card payments taken outside Tolly, for example tap to pay in the Stripe app.
    */
   app.post("/api/stripe/webhook", async (c) => {
     const payload = await c.req.text();
@@ -371,14 +374,24 @@ export function registerStripeRoutes(app: OpenAPIHono): void {
 
     if (event.type === "charge.refunded") {
       // Here the object is a charge, not a checkout session.
-      if (intent) await markChargeRefunded(sessionId, intent, Number(session?.amount_refunded));
+      const refunded = Number(session?.amount_refunded);
+      if (intent && Number.isFinite(refunded) && refunded > 0) {
+        // A pre-pay first. If it is not one, a QR code payment or a payment taken in the Stripe app.
+        const done = await markChargeRefunded(sessionId, intent, refunded);
+        if (done === "unknown") await otherChargeRefunded(sessionId, intent, refunded);
+      }
+    } else if (event.type === "charge.succeeded") {
+      // A charge again. Payments from Tolly's own pages are skipped inside.
+      const charge = readCharge(session);
+      if (charge) await chargeSucceeded(charge);
     } else if (event.type === "checkout.session.completed") {
       // A bank debit can complete before the money arrives. Wait for async_payment_succeeded then.
-      if (session?.payment_status === "paid") await markPaid(sessionId, intent);
+      // A QR code payment first. If it is not one, a pre-pay.
+      if (session?.payment_status === "paid" && !(await payLinkPaid(sessionId, intent))) await markPaid(sessionId, intent);
     } else if (event.type === "checkout.session.async_payment_succeeded") {
-      await markPaid(sessionId, intent);
+      if (!(await payLinkPaid(sessionId, intent))) await markPaid(sessionId, intent);
     } else if (event.type === "checkout.session.expired" || event.type === "checkout.session.async_payment_failed") {
-      await markSessionEnded(sessionId);
+      if (!(await payLinkEnded(sessionId))) await markSessionEnded(sessionId);
     }
     return c.json({ received: true }, 200);
   });
