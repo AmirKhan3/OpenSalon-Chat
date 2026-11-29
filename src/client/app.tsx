@@ -23,8 +23,7 @@ import { AutomationsPage } from "./components/automations";
 import { AssistantPage } from "./components/assistant";
 import { ReportsPage } from "./components/reports";
 import { ErrorBanner } from "./components/error-banner";
-import { BackLink, BookFab, MobileNav, ProfileMenu } from "./components/mobile-nav";
-import { CreateAppointment } from "./components/create-appointment";
+import { BackLink, MobileNav, ProfileMenu } from "./components/mobile-nav";
 import { TollyBar } from "./components/tolly-input";
 import { AppSkeleton, PageSkeleton } from "./components/skeletons";
 
@@ -102,13 +101,8 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     }
   }, [view, id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The round "Book" button on phones opens the booking form from the Today screen.
-  // The calendar and the appointment list have their own "New booking" button.
-  const [booking, setBooking] = useState(false);
-  const canBook = !id && view === "dashboard";
-
-  // The assistant's input shows on every screen but its own chat, an open client chat (that has its own box), and the booking form.
-  const showTolly = !isAgent && !appState.loading && !booking && view !== "assistant" && !(view === "inbox" && id);
+  // The assistant's input shows on every screen but its own chat, and an open client chat (that has its own box).
+  const showTolly = !isAgent && !appState.loading && view !== "assistant" && !(view === "inbox" && id);
   // Phones: the input floats above the tab bar. Tell the page and the round buttons how much room it takes.
   useEffect(() => {
     document.documentElement.style.setProperty("--tolly-bar", showTolly ? "4rem" : "0rem");
@@ -189,8 +183,6 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
         </div>
       </div>
       <MobileNav screen={view} />
-      {canBook && !appState.loading && !booking && <BookFab onClick={() => setBooking(true)} />}
-      {booking && <CreateAppointment onClose={() => setBooking(false)} />}
       <ErrorBanner />
     </AppContext.Provider>
   );

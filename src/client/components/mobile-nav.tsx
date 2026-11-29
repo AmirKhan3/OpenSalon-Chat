@@ -1,4 +1,4 @@
-import { BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, HomeIcon, PlusIcon, SparklesIcon, Squares2X2Icon, UserCircleIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, HomeIcon, SparklesIcon, Squares2X2Icon, UserCircleIcon, UsersIcon } from "@heroicons/react/24/outline";
 import { CalendarDaysIcon as CalendarDaysSolid, ChatBubbleLeftRightIcon as ChatSolid, HomeIcon as HomeSolid, UserCircleIcon as UserCircleSolid } from "@heroicons/react/24/solid";
 import { useApp } from "../context";
 import type { Stats, View } from "../types";
@@ -167,21 +167,6 @@ export function BackLink({ path, label }: { path: string; label: string }) {
     >
       <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
       {label}
-    </button>
-  );
-}
-
-/** The square "+" button above the bottom bar on phones. It opens the booking form. */
-export function BookFab({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="New booking"
-      title="New booking"
-      className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.5rem+var(--tolly-bar,0rem))] right-4 z-20 flex h-14 w-14 items-center justify-center rounded-2xl glass-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden print:hidden"
-    >
-      <PlusIcon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
     </button>
   );
 }

@@ -201,7 +201,7 @@ function CalendarBones() {
 }
 
 const TITLES: Partial<Record<View, string>> = {
-  dashboard: "Today",
+  dashboard: "Home",
   appointments: "Appointments",
   clients: "Clients",
   staff: "Barbers",
@@ -285,9 +285,8 @@ function shape(kind: SkeletonKind, title?: string) {
       return (
         <div className="space-y-6 p-4 md:p-6">
           <Head title={title} />
-          <StatGrid count={5} icons className="max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-5" />
-          <CardBlock lines={4} />
-          <CardBlock lines={3} offset={3} />
+          <CardBlock lines={3} />
+          <Bone className="h-[4.75rem] w-full rounded-xl" />
         </div>
       );
   }

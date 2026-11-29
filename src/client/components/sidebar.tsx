@@ -23,7 +23,7 @@ export function useInboxCount(): { waiting: number; needsYou: boolean } {
 }
 
 const navItems: { view: View; path: string; label: string; icon: typeof Squares2X2Icon }[] = [
-  { view: "dashboard", path: "/", label: "Today", icon: Squares2X2Icon },
+  { view: "dashboard", path: "/", label: "Home", icon: Squares2X2Icon },
   { view: "inbox", path: "/inbox", label: "Inbox", icon: ChatBubbleLeftRightIcon },
   { view: "assistant", path: "/assistant", label: "Assistant", icon: HomeIcon },
   { view: "automations", path: "/automations", label: "Automations", icon: BoltIcon },
