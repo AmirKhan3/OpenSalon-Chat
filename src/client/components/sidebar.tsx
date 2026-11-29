@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { useApp } from "../context";
-import { ArrowRightStartOnRectangleIcon, BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, InboxIcon, ScissorsIcon, SparklesIcon, Squares2X2Icon, UsersIcon } from "@heroicons/react/24/outline";
+import { ArrowRightStartOnRectangleIcon, BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, HomeIcon, ScissorsIcon, SparklesIcon, Squares2X2Icon, UsersIcon } from "@heroicons/react/24/outline";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
@@ -24,8 +24,8 @@ export function useInboxCount(): { waiting: number; needsYou: boolean } {
 
 const navItems: { view: View; path: string; label: string; icon: typeof Squares2X2Icon }[] = [
   { view: "dashboard", path: "/", label: "Today", icon: Squares2X2Icon },
-  { view: "inbox", path: "/inbox", label: "Inbox", icon: InboxIcon },
-  { view: "assistant", path: "/assistant", label: "Assistant", icon: ChatBubbleLeftRightIcon },
+  { view: "inbox", path: "/inbox", label: "Inbox", icon: ChatBubbleLeftRightIcon },
+  { view: "assistant", path: "/assistant", label: "Assistant", icon: HomeIcon },
   { view: "automations", path: "/automations", label: "Automations", icon: BoltIcon },
   { view: "calendar", path: "/calendar", label: "Calendar", icon: CalendarDaysIcon },
   { view: "appointments", path: "/appointments", label: "Appointments", icon: ClockIcon },

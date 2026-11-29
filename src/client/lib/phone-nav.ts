@@ -183,48 +183,26 @@ export function startsNewMoment(previous: string | null | undefined, current: st
 }
 
 /**
+ * The title above a chat with the assistant.
+ * `target` is "new" for a chat with no message yet. `home` is true for the main chat: the screen calls it "Home".
+ * A side chat shows its own title, or the assistant's name while the title loads.
+ */
+export function chatHeading(target: string, home: boolean, title: string | undefined, name: string): string {
+  if (target === "new") return "New chat";
+  if (home) return "Home";
+  return title?.trim() || name;
+}
+
+/**
  * What a touch on the chat turns into, once the finger has moved `dx` across and `dy` down.
  * "wait": too small to tell. "drag": a swipe that moves the chat. "no": a scroll, or a swipe the wrong way.
- * With the list of chats open, only a swipe to the left counts: it closes the list.
- * With it closed, a swipe either way turns the dial to another chat.
+ * With the list of chats shut, only a swipe from left to right counts: it opens the list.
+ * With the list open, only a swipe from right to left counts: it closes the list.
  */
 export function swipeKind(dx: number, dy: number, open: boolean): "wait" | "drag" | "no" {
   if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return "wait";
   if (Math.abs(dx) <= Math.abs(dy) * 1.2) return "no";
-  return open && dx > 0 ? "no" : "drag";
-}
-
-/**
- * The chats in dial order, by name: a new chat on the far left, then the main chat, then the side chats, newest first.
- * `current` is the open chat. A side chat the list does not know yet takes the place right after the main chat.
- */
-export function dialOrder(sideIds: number[], current: string): string[] {
-  const order = ["new", "main", ...sideIds.map(String)];
-  if (!order.includes(current)) order.splice(2, 0, current);
-  return order;
-}
-
-/** The chat one step along the dial: -1 is to the left, 1 to the right. Null at either end. */
-export function dialStep(order: string[], current: string, dir: -1 | 1): string | null {
-  const at = order.indexOf(current);
-  return at < 0 ? null : order[at + dir] ?? null;
-}
-
-/** How far a flick must travel, in pixels. A tap that slips a little is quick too, and it must not change the chat. */
-export const FLICK_MIN_PX = 30;
-
-/**
- * Which way the dial turns when the finger lifts after moving `dx` on a screen `width` wide.
- * The finger pulls the next chat in: a swipe to the right brings the chat on the left (-1), a swipe to the left the one on the right (1).
- * A quick flick turns it. So does a drag past a third of the screen. Anything less leaves the chat where it is (0).
- * A flick must travel at least FLICK_MIN_PX: a tap that slips a little is quick too, and it must not change the chat.
- */
-export function dialTurn(dx: number, width: number, speed: number): -1 | 0 | 1 {
-  if (width <= 0) return 0;
-  const far = Math.abs(dx) >= FLICK_MIN_PX;
-  if ((far && speed > 0.4) || dx > width / 3) return -1;
-  if ((far && speed < -0.4) || dx < -width / 3) return 1;
-  return 0;
+  return (open ? dx > 0 : dx < 0) ? "no" : "drag";
 }
 
 /**

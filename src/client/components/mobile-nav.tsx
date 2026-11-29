@@ -1,5 +1,5 @@
-import { BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, InboxIcon, PlusIcon, SparklesIcon, Squares2X2Icon, UserCircleIcon, UsersIcon } from "@heroicons/react/24/outline";
-import { CalendarDaysIcon as CalendarDaysSolid, ChatBubbleLeftRightIcon as ChatSolid, InboxIcon as InboxSolid, UserCircleIcon as UserCircleSolid } from "@heroicons/react/24/solid";
+import { BoltIcon, CalendarDaysIcon, ChartBarIcon, ChatBubbleLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, Cog6ToothIcon, CubeIcon, IdentificationIcon, HomeIcon, PlusIcon, SparklesIcon, Squares2X2Icon, UserCircleIcon, UsersIcon } from "@heroicons/react/24/outline";
+import { CalendarDaysIcon as CalendarDaysSolid, ChatBubbleLeftRightIcon as ChatSolid, HomeIcon as HomeSolid, UserCircleIcon as UserCircleSolid } from "@heroicons/react/24/solid";
 import { useApp } from "../context";
 import type { Stats, View } from "../types";
 import { cn } from "@/lib/utils";
@@ -7,16 +7,16 @@ import { PHONE_TABS, PROFILE_GROUPS, tabFor, tabPill, type TabKey } from "@/lib/
 import { useInboxCount } from "./sidebar";
 
 const TAB_ICONS: Record<TabKey, typeof ChatBubbleLeftRightIcon> = {
-  agent: ChatBubbleLeftRightIcon,
+  agent: HomeIcon,
   calendar: CalendarDaysIcon,
-  inbox: InboxIcon,
+  inbox: ChatBubbleLeftRightIcon,
   profile: UserCircleIcon,
 };
 
 const TAB_ICONS_ON: Record<TabKey, typeof ChatBubbleLeftRightIcon> = {
-  agent: ChatSolid,
+  agent: HomeSolid,
   calendar: CalendarDaysSolid,
-  inbox: InboxSolid,
+  inbox: ChatSolid,
   profile: UserCircleSolid,
 };
 

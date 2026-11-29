@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, shouldResetScroll, dialOrder, dialStep, dialTurn, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -166,12 +166,25 @@ test("a chat list preview is one plain line", () => {
   assert.equal(plainPreview(""), "");
 });
 
-test("a sideways swipe moves the chat, and a scroll does not", () => {
+test("the main chat is called Home, a new chat says so, and a side chat keeps its title", () => {
+  assert.equal(chatHeading("main", true, "Main chat", "Tolly"), "Home");
+  // The main chat can also open by its number.
+  assert.equal(chatHeading("7", true, "Main chat", "Tolly"), "Home");
+  assert.equal(chatHeading("main", true, undefined, "Tolly"), "Home");
+  assert.equal(chatHeading("new", false, undefined, "Tolly"), "New chat");
+  assert.equal(chatHeading("9", false, "How much did I make today?", "Tolly"), "How much did I make today?");
+  // The title has not loaded yet.
+  assert.equal(chatHeading("9", false, undefined, "Tolly"), "Tolly");
+  assert.equal(chatHeading("9", false, "  ", "Tolly"), "Tolly");
+});
+
+test("a swipe from left to right opens the chat list, a swipe back closes it, and a scroll does neither", () => {
   assert.equal(swipeKind(3, 2, false), "wait");
   assert.equal(swipeKind(20, 4, false), "drag");
   assert.equal(swipeKind(6, 30, false), "no");
   assert.equal(swipeKind(12, 11, false), "no");
-  assert.equal(swipeKind(-20, 2, false), "drag");
+  // With the list shut, a swipe to the left does nothing.
+  assert.equal(swipeKind(-20, 2, false), "no");
   assert.equal(swipeKind(-20, 2, true), "drag");
   assert.equal(swipeKind(20, 2, true), "no");
 });
@@ -182,42 +195,6 @@ test("the chat settles on the nearer side, and a quick flick wins", () => {
   assert.equal(swipeEnd(40, 320, 0.9), true);
   assert.equal(swipeEnd(300, 320, -0.9), false);
   assert.equal(swipeEnd(10, 0, 2), false);
-});
-
-test("the dial starts with a new chat, then the main chat, then the side chats", () => {
-  assert.deepEqual(dialOrder([9, 4], "main"), ["new", "main", "9", "4"]);
-  assert.deepEqual(dialOrder([], "new"), ["new", "main"]);
-  // A chat made a moment ago is not in the list yet. It sits next to the main chat.
-  assert.deepEqual(dialOrder([9, 4], "12"), ["new", "main", "12", "9", "4"]);
-});
-
-test("one step on the dial goes to the next chat, and stops at the ends", () => {
-  const order = dialOrder([9, 4], "main");
-  assert.equal(dialStep(order, "main", -1), "new");
-  assert.equal(dialStep(order, "main", 1), "9");
-  assert.equal(dialStep(order, "9", 1), "4");
-  assert.equal(dialStep(order, "4", 1), null);
-  assert.equal(dialStep(order, "new", -1), null);
-  assert.equal(dialStep(order, "77", 1), null);
-});
-
-test("a swipe to the right turns the dial to the left, and a small move does not turn it", () => {
-  assert.equal(dialTurn(200, 375, 0.1), -1);
-  assert.equal(dialTurn(-200, 375, -0.1), 1);
-  assert.equal(dialTurn(40, 375, 0.9), -1);
-  assert.equal(dialTurn(-40, 375, -0.9), 1);
-  assert.equal(dialTurn(60, 375, 0.1), 0);
-  assert.equal(dialTurn(-60, 375, -0.1), 0);
-  assert.equal(dialTurn(300, 0, 2), 0);
-});
-
-test("a tap that slips a little is fast, but it does not turn the dial", () => {
-  // 12 px in 24 ms is quicker than a real flick. It is still a tap.
-  assert.equal(dialTurn(12, 375, 0.5), 0);
-  assert.equal(dialTurn(-12, 375, -0.5), 0);
-  assert.equal(dialTurn(29, 375, 2), 0);
-  assert.equal(dialTurn(30, 375, 0.5), -1);
-  assert.equal(dialTurn(-30, 375, -0.5), 1);
 });
 
 test("the pill behind the chosen tab is one tab wide and moves a whole number of tabs", () => {
