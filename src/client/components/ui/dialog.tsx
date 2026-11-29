@@ -19,7 +19,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "sheet-backdrop fixed inset-0 z-50 bg-overlay",
+      "sheet-backdrop fixed inset-x-0 bottom-[calc(var(--bleed,0rem)*-1)] top-[calc(var(--bleed,0rem)*-1)] z-50 bg-overlay",
       className
     )}
     {...props}

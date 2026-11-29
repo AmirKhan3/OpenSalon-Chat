@@ -69,7 +69,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
     <div className="flex h-full min-h-0">
       <section aria-label="Chats" className={cn("min-h-0 w-full flex-col border-r md:flex md:w-80 md:shrink-0", selected ? "hidden" : "flex")}>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="glass-head sticky top-0 z-10 pb-[var(--now-bar,0rem)]">
+          <div className="glass-head sticky top-0 z-10">
             <div className="flex items-center justify-between gap-2 px-4 py-4">
               <h1 className="text-[1.65rem] font-medium leading-tight tracking-tight">Inbox</h1>
               <div className="-mr-2 flex items-center">
@@ -239,7 +239,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="glass-head sticky top-0 z-10">
           {/* Phones: the visit pill floats right under this row. What follows starts below it. */}
-          <header className="mb-[var(--now-bar,0rem)] flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
+          <header className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
             <Button variant="ghost" size="icon" className="h-11 w-11 md:hidden" aria-label="Back to the inbox" onClick={onBack}>
               <ChevronLeftIcon className="h-5 w-5" />
             </Button>

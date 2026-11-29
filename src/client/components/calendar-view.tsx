@@ -69,7 +69,7 @@ interface Ghost {
  * Phones: the grid runs behind the assistant's box and the tab bar, down to the edge of the screen.
  * This much empty room at the end lets the last hour scroll up clear of them.
  */
-const UNDER_BARS = "pb-[calc(env(safe-area-inset-bottom)+5.75rem+var(--tolly-bar,0rem))] md:pb-0";
+const UNDER_BARS = "pb-[calc(env(safe-area-inset-bottom)+5.75rem+var(--tolly-bar,0rem)+var(--bleed,0rem))] md:pb-0";
 
 // Empty room after the last hour, so the "+" button never covers it. The hour
 // labels and the day columns share it, so they end at the same place.
@@ -729,7 +729,7 @@ export function CalendarView() {
           </div>
         </div>
 
-        <div id="calendar-month" className={cn("mt-[var(--now-bar,0rem)] pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
+        <div id="calendar-month" className={cn("pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
           <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground" aria-hidden="true">
             {DAY_LETTERS.map((letter, index) => <span key={index} className="py-1">{letter}</span>)}
           </div>
@@ -871,7 +871,7 @@ export function CalendarView() {
             {isToday ? `No bookings in the next ${SCHEDULE_DAYS} days.` : `No bookings in these ${SCHEDULE_DAYS} days.`}
           </p>
         ) : (
-          <ul className="pb-[calc(env(safe-area-inset-bottom)+6.5rem+var(--tolly-bar,0rem))] md:pb-3">
+          <ul className="pb-[calc(env(safe-area-inset-bottom)+6.5rem+var(--tolly-bar,0rem)+var(--bleed,0rem))] md:pb-3">
             {agenda.flatMap((day, index) => {
               const d = parseDate(day.date);
               const before = index > 0 ? agenda[index - 1].date.slice(0, 7) : null;

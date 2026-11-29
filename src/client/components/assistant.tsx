@@ -128,7 +128,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
     <div className="relative flex h-full min-h-0 w-full overflow-hidden [--drawer:min(20rem,85%)] md:mx-auto md:max-w-5xl">
       <nav
         ref={drawer} aria-label="Chats" {...(shut ? { inert: true } : {})}
-        className="absolute inset-y-0 left-0 flex w-[var(--drawer)] flex-col pb-[calc(env(safe-area-inset-bottom)+5.25rem)] pt-[var(--page-top,0px)] md:static md:pb-0 md:pt-0 md:w-72 md:flex-shrink-0 md:border-r md:border-hairline"
+        className="absolute inset-y-0 left-0 flex w-[var(--drawer)] flex-col pb-[calc(env(safe-area-inset-bottom)+5.25rem+var(--bleed,0rem))] pt-[var(--page-top,0px)] md:static md:pb-0 md:pt-0 md:w-72 md:flex-shrink-0 md:border-r md:border-hairline"
       >
         <div className="flex h-16 flex-shrink-0 items-start justify-between gap-3 pl-4 pr-3 pt-2 md:h-auto md:items-center md:pb-2 md:pt-6">
           <p className="flex min-h-11 min-w-0 items-center gap-2.5">
@@ -145,7 +145,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 pt-[var(--now-bar,0rem)] md:pt-0">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
           <ChatLink
             title="Main chat" icon name={name} selected={isMain} onClick={() => go("/assistant")}
             row={main ? { ...main, unread: main.unread && !isMain } : undefined} empty="Always here"
@@ -371,7 +371,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         )}
       </div>
 
-      <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+10rem)] pt-[calc(var(--page-top,0px)+4rem+var(--now-bar,0rem))] md:pb-4 md:pt-4" aria-live="polite">
+      <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+10rem+var(--bleed,0rem))] pt-[calc(var(--page-top,0px)+4rem)] md:pb-4 md:pt-4" aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
 
         {!fresh && !chat && error === null && <BubblesSkeleton className="pt-2" />}
@@ -435,7 +435,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
       </div>
 
       {/* Phones: the text box floats above the tab bar, and the chat scrolls under both. */}
-      <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-10 md:static">
+      <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem+var(--bleed,0rem))] z-10 md:static">
         {error && <p role="alert" className="mx-3 mb-2 rounded-xl border border-hairline bg-card px-3 py-2 text-sm text-destructive md:mx-0 md:rounded-none md:border-0 md:bg-transparent md:px-4 md:py-0">{error}</p>}
         {!lost && <TollyInput id="assistant-message" name={name} hints={blank ? tollyHints("assistant", name) : undefined} onSend={send} className="mx-3 md:mb-4" />}
       </div>

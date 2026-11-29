@@ -452,6 +452,14 @@ html.app-locked body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* Phones: the app runs this far past the top and bottom edge of the screen.
+   iPhone Safari draws the page behind the status bar and behind its own bar, so pages scroll through there. */
+@media (max-width: 767.98px) {
+  html.app-locked { --bleed: 8rem; }
+}
+@media print {
+  html.app-locked { --bleed: 0rem; }
+}
 /* A phone waits after each tap to see if a second tap follows (double-tap to zoom), and two quick taps zoom the page.
    The app has nothing to zoom, so turn that off. Taps answer at once. Scrolling and pinching still work. */
 html.app-locked,
@@ -610,10 +618,10 @@ html.app-locked [role="button"] {
 @keyframes page-out {
   to { transform: translateX(100%); }
 }
-/* The visit bubble under the header. It comes in as a full card, then folds to a small pill.
-   The width moves between two set sizes, and the rest of the card opens with a grid row. */
+/* The visit bubble in the middle of the header. It comes in as a full card, then folds to a small pill
+   with a dot and the client's initials. The width moves between two set sizes, and the rest of the card opens with a grid row. */
 .visit-bubble {
-  width: min(20rem, 100%);
+  width: 4.75rem;
   animation: bubble-in 420ms var(--ease-drawer) both;
   transition: width 360ms var(--ease-drawer);
 }
@@ -625,21 +633,12 @@ html.app-locked [role="button"] {
   transition: grid-template-rows 360ms var(--ease-drawer), opacity 220ms var(--ease-out);
 }
 .visit-bubble[data-open] .visit-bubble-more { grid-template-rows: 1fr; opacity: 1; }
-.visit-bubble-name { transition: opacity 200ms var(--ease-out); }
-.visit-bubble[data-open] .visit-bubble-name { opacity: 0; }
-.visit-bubble-turn { transition: rotate 300ms var(--ease-drawer); }
-.visit-bubble[data-open] .visit-bubble-turn { rotate: 180deg; }
-/* Phones: the folded pill floats under each page header. The page starts below it. */
-@media (max-width: 767px) {
-  html[data-now] .page-head { margin-bottom: 4rem; }
-}
 @keyframes bubble-in {
   from { opacity: 0; transform: translateY(-0.75rem) scale(0.94); }
 }
 @media (prefers-reduced-motion: reduce) {
   .visit-bubble { animation: sheet-fade-in 200ms var(--ease-out) both; transition: none; }
   .visit-bubble-more { transition: opacity 150ms var(--ease-out); }
-  .visit-bubble-turn { transition: none; }
 }
 
 @keyframes sheet-in {
@@ -727,7 +726,7 @@ html.app-locked [role="button"] {
   body::before {
     content: "";
     position: fixed;
-    inset: 0;
+    inset: calc(var(--bleed, 0rem) * -1) 0;
     z-index: -1;
     background: linear-gradient(180deg, var(--background) 0%, var(--background) 38%, var(--wash) 100%);
     pointer-events: none;
