@@ -8,6 +8,7 @@ import type { Widget } from "../../server/widgets";
 import { ChatWidgets } from "./chat-widgets";
 import { chatTime, type ChatMessage } from "./inbox";
 import { TollyInput } from "./tolly-input";
+import { BubblesSkeleton } from "./skeletons";
 
 interface AssistantChat { id: number; title: string; agent_name: string; configured: boolean; thinking: boolean; messages: (ChatMessage & { widgets?: Widget[] })[] }
 interface ChatRow { id: number; title: string; main: boolean; preview: string; last_message_at: string | null; thinking: boolean; unread: boolean }
@@ -372,6 +373,8 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
 
       <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 pt-16 md:pb-4 md:pt-4" aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
+
+        {!fresh && !chat && error === null && <BubblesSkeleton className="pt-2" />}
 
         {lost && (
           <button type="button" onClick={onMain} className="min-h-11 text-primary">Go to Home</button>

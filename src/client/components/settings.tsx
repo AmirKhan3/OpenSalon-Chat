@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { FormSkeleton, LinesSkeleton } from "./skeletons";
 import { nextChoice } from "@/lib/reply";
 import { readTheme, saveTheme, THEME_CHOICES, type ThemeChoice } from "@/lib/theme";
 
@@ -137,7 +138,7 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
       </div>
     );
   }
-  if (!settings) return <div className="p-6 text-sm text-muted-foreground">Loading...</div>;
+  if (!settings) return <FormSkeleton />;
 
   const set = (patch: Partial<ShopSettings>) => { setSettings({ ...settings, ...patch }); setMessage(null); };
   const setDay = (index: number, patch: Partial<DayHours>) =>
@@ -501,7 +502,7 @@ function Breaks() {
         <p className="text-muted-foreground">Time that is closed every week, like lunch. Clients cannot book it.</p>
         {error && <p role="alert" className="text-destructive">{error}</p>}
         {notice && <p role="status">{notice}</p>}
-        {!rules && !error && <p className="text-muted-foreground">Loading...</p>}
+        {!rules && !error && <LinesSkeleton count={2} />}
         {rules && rules.length === 0 && !adding && <p className="text-muted-foreground">No breaks yet.</p>}
         {rules?.map((rule) => (
           <div key={rule.id} className="flex items-center gap-3 border-t pt-3 first:border-t-0 first:pt-0">
@@ -607,7 +608,7 @@ function CalendarLinks() {
           Anyone with a link can see that barber's bookings, so keep it private.
         </p>
         {error && <p role="alert" className="text-destructive">{error}</p>}
-        {!links && !error && <p className="text-muted-foreground">Loading...</p>}
+        {!links && !error && <LinesSkeleton count={2} offset={3} />}
         {links && links.length === 0 && <p className="text-muted-foreground">Add a barber first.</p>}
         {links?.map((link) => (
           <div key={link.staff_id} className="space-y-2 border-t pt-4 first:border-t-0 first:pt-0">

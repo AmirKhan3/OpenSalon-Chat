@@ -26,6 +26,7 @@ import { ErrorBanner } from "./components/error-banner";
 import { BackLink, BookFab, MobileNav, ProfileMenu } from "./components/mobile-nav";
 import { CreateAppointment } from "./components/create-appointment";
 import { TollyBar } from "./components/tolly-input";
+import { AppSkeleton, PageSkeleton } from "./components/skeletons";
 
 interface AuthStatus { logged_in: boolean; login_required: boolean }
 
@@ -70,7 +71,7 @@ export function App() {
     );
   }
   if (!auth) {
-    return <div className="flex h-dvh items-center justify-center text-muted-foreground">Loading...</div>;
+    return <AppSkeleton />;
   }
   if (!auth.logged_in) return <Login onLoggedIn={setAuth} />;
   return <Shell onLogout={auth.login_required ? logout : undefined} />;
@@ -173,7 +174,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
         <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge ? "" : "pb-[calc(5.25rem+var(--tolly-bar,0rem))]"} ${back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 md:[--page-top:0px] print:overflow-visible print:p-0`}>
           {appState.loading ? (
-            <div className="flex h-full items-center justify-center text-muted-foreground">Loading...</div>
+            <PageSkeleton view={view} hasId={id !== null && id !== undefined} />
           ) : (
             <>
               {back && <BackLink path={back.path} label={back.label} />}

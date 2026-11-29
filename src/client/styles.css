@@ -673,6 +673,31 @@ html.app-locked [role="button"] {
   }
 }
 
+/* Loading shapes. A grey bone stands where text, a picture or a card will be, so the page keeps its shape
+   while the data comes. The tint sits on top of any surface, light or dark. */
+.bone {
+  display: block;
+  background: var(--press);
+  animation: bone-pulse 1100ms var(--ease-in-out) infinite alternate;
+}
+
+/* In a layer below the utilities, so a shape can still ask for its own corners (a round picture, a pill). */
+@layer components {
+  .bone {
+    border-radius: 0.5rem;
+  }
+}
+/* The whole set waits a moment before it shows. A fast load never flashes grey. */
+.bones {
+  animation: sheet-fade-in 220ms var(--ease-out) 90ms both;
+}
+@keyframes bone-pulse {
+  to { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bone { animation: none; }
+}
+
 /* Menus, pickers and tooltips. They grow a little out of the button that opened them. */
 .pop {
   animation: pop-in 150ms var(--ease-out);

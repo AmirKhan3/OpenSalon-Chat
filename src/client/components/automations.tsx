@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { chatLogin, recallChat, rememberChat, sameData } from "@/lib/chat-cache";
 import { ConfirmSheet } from "./confirm-sheet";
+import { CardsSkeleton, LinesSkeleton } from "./skeletons";
 
 type Trigger = "daily" | "before_appointment" | "after_appointment" | "booking_created" | "prepay_paid" | "booking_cancelled" | "booking_moved";
 type Action = "text_client" | "agent_task";
@@ -205,7 +206,7 @@ export function AutomationsPage() {
           Texts are not set up yet. Text routines will be skipped until you add a text provider.
         </p>
       )}
-      {!data && !loadError && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {!data && !loadError && <CardsSkeleton />}
       {data && data.automations.length === 0 && (
         <p className="text-sm text-muted-foreground">No automations yet.</p>
       )}
@@ -450,7 +451,7 @@ function Editor({ initial, placeholders, assistantReady, staff, services, onClos
           {d.id !== null && (
             <section className="space-y-2">
               <h3 className="text-sm font-semibold">History</h3>
-              {runs === null && <p className="text-xs text-muted-foreground">Loading…</p>}
+              {runs === null && <LinesSkeleton count={3} offset={1} />}
               {runs?.length === 0 && <p className="text-xs text-muted-foreground">Has not run yet.</p>}
               {runs && runs.length > 0 && (
                 <ul className="max-h-48 divide-y overflow-y-auto rounded-md border text-sm">

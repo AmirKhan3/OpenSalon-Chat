@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { chatLogin, recallChat, rememberChat, sameData } from "@/lib/chat-cache";
 import { filterThreads } from "@/lib/confirm";
+import { BubblesSkeleton, ChatRowsSkeleton } from "./skeletons";
 import { autoAnswerNote, noteButtonLabel, replyWords, type ReplyWay } from "@/lib/reply";
 
 export interface ChatThread {
@@ -109,6 +110,7 @@ export function Inbox({ id, navigate }: { id: string | null; navigate: (to: stri
             )}
           </div>
           {error && <p className="p-4 text-sm text-destructive">{error}</p>}
+          {!list && !error && <ChatRowsSkeleton />}
           {list && list.threads.length === 0 && (
             <p className="p-6 text-sm text-muted-foreground">No chats yet. Messages from clients show up here.</p>
           )}
@@ -223,7 +225,7 @@ function ThreadView({ id, onBack, onChanged }: { id: number; onBack: () => void;
     return (
       <div className="p-6 text-sm text-muted-foreground">
         <Button variant="ghost" className="mb-2 md:hidden" onClick={onBack}><ChevronLeftIcon className="h-4 w-4" /> Inbox</Button>
-        <p className={error ? "text-destructive" : ""}>{error ?? "Loading..."}</p>
+        {error ? <p className="text-destructive">{error}</p> : <BubblesSkeleton className="pt-4" />}
       </div>
     );
   }

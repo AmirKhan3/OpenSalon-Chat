@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmSheet } from "./confirm-sheet";
+import { LinesSkeleton } from "./skeletons";
 import { PayQrSheet, StripePaymentPrompt, type PayLink, type StripePayment } from "./pay-qr";
 
 interface Payment {
@@ -41,6 +42,8 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
   // Card payments taken in the Stripe app that are not on a booking yet.
   const [taken, setTaken] = useState<StripePayment[]>([]);
   const [matching, setMatching] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
 
   const show = (next: PaymentView) => {
     setView(next);
@@ -52,11 +55,15 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
   // The price can change when the booking changes, so load again then.
   useEffect(() => {
     let live = true;
+    setFailed(false);
     api<PaymentView>("GET", `/api/appointments/${appointmentId}/payments`)
       .then((res) => { if (live) show(res); })
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => {
+        setError((err as Error).message);
+        if (live) setFailed(true);
+      });
     return () => { live = false; };
-  }, [appointmentId, totalPrice]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [appointmentId, totalPrice, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -154,7 +161,12 @@ export function AppointmentPayments({ appointmentId, status, totalPrice }: { app
       </CardHeader>
       <CardContent className="space-y-4">
         {!view ? (
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          failed ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">The payments did not load.</p>
+              <Button variant="outline" size="sm" onClick={() => setTries((n) => n + 1)}>Try again</Button>
+            </div>
+          ) : <LinesSkeleton count={3} offset={2} />
         ) : (
           <>
             {view.payments.length === 0 ? (

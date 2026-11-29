@@ -2,6 +2,9 @@ import { useEffect, useState } from "preact/hooks";
 import { ArrowDownTrayIcon, PrinterIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { useApp } from "../context";
+import { chatLogin, recallChat, rememberChat } from "@/lib/chat-cache";
+import { reportKey } from "@/lib/skeleton";
+import { ReportSkeleton } from "./skeletons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -68,6 +71,9 @@ export function ReportsPage() {
   const [period, setPeriod] = useState<Period>("year");
   const [income, setIncome] = useState<IncomeReport | null>(null);
   const [bookings, setBookings] = useState<BookingReport | null>(null);
+  // The request that failed, so the grey shape does not stay up forever.
+  const [failed, setFailed] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
 
   const chosen = PERIODS.find((p) => p.value === period)!;
   const start = `${year}-${chosen.start}`;
@@ -78,18 +84,33 @@ export function ReportsPage() {
   useEffect(() => {
     let live = true;
     const path = tab === "income" ? "income" : "bookings";
+    const asked = chatLogin();
+    const key = reportKey(path, start, end);
+    setFailed(null);
     api<IncomeReport | BookingReport>("GET", `/api/reports/${path}?${range}`)
       .then((res) => {
+        rememberChat(key, res, asked);
         if (!live) return;
         if (tab === "income") setIncome(res as IncomeReport);
         else setBookings(res as BookingReport);
       })
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => {
+        setError((err as Error).message);
+        if (live) setFailed(key);
+      });
     return () => { live = false; };
-  }, [tab, range]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, range, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const incomeNow = income && income.start === start && income.end === end ? income : null;
-  const bookingsNow = bookings && bookings.start === start && bookings.end === end ? bookings : null;
+  const retry = (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">This report did not load.</p>
+      <Button variant="outline" size="sm" onClick={() => setTries((n) => n + 1)}>Try again</Button>
+    </div>
+  );
+
+  // The last copy of this report shows at once. A fresh one is on its way and takes its place.
+  const incomeNow = income && income.start === start && income.end === end ? income : recallChat<IncomeReport>(reportKey("income", start, end));
+  const bookingsNow = bookings && bookings.start === start && bookings.end === end ? bookings : recallChat<BookingReport>(reportKey("bookings", start, end));
   const years = Array.from({ length: 6 }, (_, i) => thisYear - i);
 
   const tabClass = (t: Tab) =>
@@ -121,7 +142,7 @@ export function ReportsPage() {
           <p className="text-sm text-muted-foreground">
             What was on the calendar in {title}. This is the booked price, not money taken. See "Income &amp; taxes" for that.
           </p>
-          {!bookingsNow ? <p className="text-sm text-muted-foreground">Loading...</p> : (
+          {!bookingsNow ? (failed === reportKey("bookings", start, end) ? retry : <ReportSkeleton />) : (
             <>
               <div className="grid grid-cols-2 gap-3 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-cols-4">
                 <Stat label="Bookings" value={String(bookingsNow.bookings)} hint={`${money(bookingsNow.booked_value)} booked`} />
@@ -172,7 +193,7 @@ export function ReportsPage() {
               </Button>
             </div>
           </div>
-          {!incomeNow ? <p className="text-sm text-muted-foreground">Loading...</p> : (
+          {!incomeNow ? (failed === reportKey("income", start, end) ? retry : <ReportSkeleton />) : (
             <>
               <div className="grid grid-cols-2 gap-3 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-cols-4">
                 <Stat label="Income" value={money(incomeNow.income)} hint="Services + tips − refunds" />
