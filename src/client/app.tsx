@@ -151,7 +151,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     if (view === "clients" && id && appState.selectedClient) return <ClientDetail />;
     switch (view) {
       case "inbox": return <Inbox id={id} navigate={navigate} />;
-      case "assistant": return <AssistantPage id={id} navigate={navigate} onBook={() => setBooking(true)} />;
+      case "assistant": return <AssistantPage id={id} navigate={navigate} />;
       case "calendar": return <CalendarView />;
       case "appointments": return <AppointmentList />;
       case "clients": return <ClientList />;

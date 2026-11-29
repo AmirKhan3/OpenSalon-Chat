@@ -26,9 +26,9 @@ const PHONE = "(max-width: 767px)";
  * With an `id` it is a side chat, and `new` is a side chat that is not started yet.
  * On a phone the chats sit on a dial: a swipe to the right brings a new chat, a swipe to the left the next chat in the list.
  * The list of chats lies under the chat, and the list button slides the chat aside to show it.
- * On a wide screen the list stands beside the chat. `onBook` opens the booking form.
+ * On a wide screen the list stands beside the chat.
  */
-export function AssistantPage({ id, navigate, onBook }: { id?: string | null; navigate: (to: string) => void; onBook?: () => void }) {
+export function AssistantPage({ id, navigate }: { id?: string | null; navigate: (to: string) => void }) {
   // The last list shows at once, so opening the drawer never waits for the server.
   const [list, setList] = useState<ChatList | null>(() => recallChat<ChatList>("list"));
   const [open, setOpen] = useState(false);
@@ -89,16 +89,14 @@ export function AssistantPage({ id, navigate, onBook }: { id?: string | null; na
   const slotFor = (key: string | undefined): DialSlot | null => {
     if (!key) return null;
     if (key === "new") return { key, label: "New chat", unread: false };
-    if (key === "main") return { key, label: "Main chat", unread: Boolean(main?.unread) && !isMain };
+    if (key === "main") return { key, label: "Main", unread: Boolean(main?.unread) && !isMain };
     const row = rows.find((t) => String(t.id) === key);
     return { key, label: row?.title || "Chat", unread: Boolean(row?.unread) && key !== at };
   };
-  const here = order.indexOf(at);
-  const slots = [-2, -1, 0, 1, 2].map((step) => slotFor(order[here + step]));
+  const slots = order.map(slotFor).filter((slot): slot is DialSlot => slot !== null);
 
-  // The messages slide with the finger. The dial's names move one place for a full swipe.
+  // The messages slide with the finger.
   const sheet = () => pane.current?.querySelector<HTMLElement>("[data-slide]") ?? null;
-  const strip = () => pane.current?.querySelector<HTMLElement>("[data-dial]") ?? null;
   const turning = useRef(false);
   const arriving = useRef<-1 | 0 | 1>(0);
   const dragDial = (dx: number) => {
@@ -110,15 +108,10 @@ export function AssistantPage({ id, navigate, onBook }: { id?: string | null; na
     box.style.transition = "none";
     box.style.translate = `${move}px 0`;
     box.style.opacity = String(1 - Math.min(0.6, Math.abs(move) / wide));
-    const names = strip();
-    if (names) {
-      names.style.transition = "none";
-      names.style.translate = `${Math.max(-1, Math.min(1, move / wide)) * (names.offsetWidth / 5)}px 0`;
-    }
   };
   const settleDial = () => {
-    for (const box of [sheet(), strip()]) {
-      if (!box) continue;
+    const box = sheet();
+    if (box) {
       box.style.transition = "translate 200ms ease-out, opacity 200ms ease-out";
       box.style.translate = "";
       box.style.opacity = "";
@@ -141,11 +134,6 @@ export function AssistantPage({ id, navigate, onBook }: { id?: string | null; na
     box.style.transition = "translate 160ms ease-in, opacity 160ms ease-in";
     box.style.translate = `${-dir * wide}px 0`;
     box.style.opacity = "0";
-    const names = strip();
-    if (names) {
-      names.style.transition = "translate 160ms ease-out";
-      names.style.translate = `${-dir * (names.offsetWidth / 5)}px 0`;
-    }
     const from = current;
     window.setTimeout(() => {
       turning.current = false;
@@ -267,9 +255,9 @@ export function AssistantPage({ id, navigate, onBook }: { id?: string | null; na
         <div className="h-full" {...(phone && open ? { inert: true } : {})}>
           <Chat
             key={current} target={current} name={name} waiting={waiting}
-            onList={() => setOpen(true)} onBook={onBook} onChanged={read}
+            onList={() => setOpen(true)} onChanged={read}
             onMain={() => navigate("/assistant")} onStarted={(thread) => navigate(`/assistant/${thread}`)}
-            dial={<Dial slots={slots} onTurn={turn} />}
+            dial={<Dial slots={slots} at={at} onPick={(key) => navigate(pathFor(key))} />}
           />
         </div>
         {/* While the list shows, a tap on the chat brings the chat back. */}
@@ -296,37 +284,48 @@ function sidewaysBox(target: EventTarget | null): boolean {
 interface DialSlot { key: string; label: string; unread: boolean }
 
 /**
- * The dial above the message box: the open chat in the middle, with the chat on each side of it.
- * A tap on a side name goes to that chat. `slots` holds five names, two on each side, so a name is ready to slide in.
+ * The dial in the top bar: New chat, the main chat, then the other chats, in one row.
+ * A tap opens a chat. The open chat stands out. A long row scrolls sideways.
  */
-function Dial({ slots, onTurn }: { slots: (DialSlot | null)[]; onTurn: (dir: -1 | 1) => void }) {
+function Dial({ slots, at, onPick }: { slots: DialSlot[]; at: string; onPick: (key: string) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  // A name can come late or change, and that moves the row.
+  const names = slots.map((slot) => `${slot.key}:${slot.label}`).join("\n");
+  // Keep the open chat in view when the row is longer than the screen.
+  useLayoutEffect(() => {
+    const box = row.current;
+    const now = box?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (box && now) box.scrollLeft = now.offsetLeft - (box.clientWidth - now.offsetWidth) / 2;
+  }, [at, names]);
+  const pill = "flex h-11 min-w-11 flex-shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  const lit = "glass-btn font-medium text-foreground";
+  const dim = "text-muted-foreground active:text-foreground";
   return (
-    <div role="group" aria-label="Switch chats" className="overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_18%,black_82%,transparent)] md:hidden">
-      <div data-dial className="-ml-[33.3333%] flex w-[166.6667%]">
-        {slots.map((slot, i) => {
-          const face = slot && (
-            <>
-              {slot.key === "new" && <PlusIcon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />}
-              <span className="truncate">{slot.label}</span>
+    <div role="group" aria-label="Switch chats" className="pointer-events-auto flex min-w-0 flex-1 items-center">
+      {/* New chat stays put. The chats beside it scroll. */}
+      <button
+        type="button" onClick={() => { if (at !== "new") onPick("new"); }}
+        aria-current={at === "new" ? "page" : undefined} aria-label="New chat" title="New chat"
+        className={cn(pill, "px-0", at === "new" ? lit : dim)}
+      >
+        <PlusIcon className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <div
+        ref={row}
+        className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-contain pl-2 pr-6 [mask-image:linear-gradient(to_right,transparent,black_0.5rem,black_calc(100%-2rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {slots.filter((slot) => slot.key !== "new").map((slot) => {
+          const open = slot.key === at;
+          return (
+            <button
+              key={slot.key} type="button" onClick={() => { if (!open) onPick(slot.key); }}
+              aria-current={open ? "page" : undefined} title={slot.label}
+              className={cn(pill, open ? lit : dim)}
+            >
+              <span className="max-w-[9rem] truncate">{slot.label}</span>
               {slot.unread && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-primary" aria-hidden="true" />}
               {slot.unread && <span className="sr-only">New answer</span>}
-            </>
-          );
-          const shape = "flex min-h-11 w-1/5 min-w-0 items-center justify-center gap-1.5 px-2 text-sm";
-          if (slot && (i === 1 || i === 3)) {
-            return (
-              <button
-                key={i} type="button" onClick={() => onTurn(i === 1 ? -1 : 1)}
-                className={cn(shape, "text-muted-foreground active:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
-              >
-                {face}
-              </button>
-            );
-          }
-          return (
-            <span key={i} aria-current={i === 2 ? "page" : undefined} aria-hidden={i === 2 ? undefined : true} className={cn(shape, i === 2 ? "font-medium" : "text-muted-foreground")}>
-              {face}
-            </span>
+            </button>
           );
         })}
       </div>
@@ -376,8 +375,8 @@ function ChatLink({ title, name, selected, onClick, row, icon, empty }: {
  * `target` is "main" for the main chat, "new" for a side chat with no message yet, or the number of a side chat.
  * `dial` shows above the message box: the names of this chat and the ones next to it.
  */
-function Chat({ target, name: listName, waiting, onList, onBook, onChanged, onMain, onStarted, dial }: {
-  target: string; name: string; waiting: boolean; onList: () => void; onBook?: () => void;
+function Chat({ target, name: listName, waiting, onList, onChanged, onMain, onStarted, dial }: {
+  target: string; name: string; waiting: boolean; onList: () => void;
   onChanged: () => void; onMain: () => void; onStarted: (thread: number) => void; dial?: ComponentChildren;
 }) {
   const fresh = target === "new";
@@ -483,7 +482,7 @@ function Chat({ target, name: listName, waiting, onList, onBook, onChanged, onMa
 
       {/* Phones: the name floats over the chat, and the chat scrolls under it. */}
       <div className="glass-head pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-between gap-3 px-4 pt-2 md:hidden">
-        <div className="flex min-h-11 min-w-0 items-center gap-2">
+        <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
           <button
             type="button" onClick={onList} aria-label={waiting ? "All chats. A new answer is waiting." : "All chats"} title="All chats"
             className="pointer-events-auto relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -491,22 +490,9 @@ function Chat({ target, name: listName, waiting, onList, onBook, onChanged, onMa
             <Bars3BottomLeftIcon className="h-5 w-5" aria-hidden="true" />
             {waiting && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" aria-hidden="true" />}
           </button>
-          <h1 className="min-w-0">
-            <span className="block truncate text-lg font-medium leading-tight tracking-tight">{title || name}</span>
-            <span className="block truncate text-xs font-normal leading-tight text-muted-foreground">{thinking ? `${name} is working...` : name}</span>
-          </h1>
+          <h1 className="sr-only">{title || name}</h1>
+          {dial}
         </div>
-        {onBook && (
-          <button
-            type="button"
-            onClick={onBook}
-            aria-label="New booking"
-            title="New booking"
-            className="pointer-events-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full glass-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <PlusIcon className="h-5 w-5" aria-hidden="true" />
-          </button>
-        )}
       </div>
 
       <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 pt-16 md:pb-4 md:pt-4" aria-live="polite">
@@ -571,7 +557,6 @@ function Chat({ target, name: listName, waiting, onList, onBook, onChanged, onMa
       </div>
 
       {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-      {dial}
       {!lost && <TollyInput id="assistant-message" name={name} hints={blank ? tollyHints("assistant", name) : undefined} onSend={send} className="mx-3 md:mb-4" />}
     </div>
   );
