@@ -62,7 +62,7 @@ export function PrimaryButton(props: { children: ComponentChildren; disabled?: b
       type={props.type ?? "button"}
       disabled={props.disabled}
       onClick={props.onClick}
-      className="min-h-13 w-full rounded-xl bg-brass px-5 py-3.5 text-base font-semibold text-ink transition-colors hover:bg-brass-2 disabled:bg-panel-2 disabled:text-dim"
+      className="min-h-13 w-full rounded-xl bg-brass px-5 py-3.5 text-base font-semibold text-ink transition-[color,background-color,scale] duration-150 ease-out hover:bg-brass-2 active:scale-[0.97] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:bg-panel-2 disabled:text-dim"
     >
       {props.children}
     </button>

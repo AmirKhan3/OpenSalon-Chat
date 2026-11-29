@@ -112,7 +112,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
   const settleDial = () => {
     const box = sheet();
     if (box) {
-      box.style.transition = "translate 200ms ease-out, opacity 200ms ease-out";
+      box.style.transition = "translate 200ms var(--ease-out), opacity 200ms var(--ease-out)";
       box.style.translate = "";
       box.style.opacity = "";
     }
@@ -131,7 +131,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
       return;
     }
     turning.current = true;
-    box.style.transition = "translate 160ms ease-in, opacity 160ms ease-in";
+    box.style.transition = "translate 160ms var(--ease-out), opacity 160ms var(--ease-out)";
     box.style.translate = `${-dir * wide}px 0`;
     box.style.opacity = "0";
     const from = current;
@@ -154,7 +154,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
     box.style.translate = `${dir * 0.3 * (pane.current?.offsetWidth ?? 0)}px 0`;
     box.style.opacity = "0";
     void box.offsetWidth;
-    box.style.transition = "translate 220ms ease-out, opacity 220ms ease-out";
+    box.style.transition = "translate 220ms var(--ease-out), opacity 220ms var(--ease-out)";
     box.style.translate = "";
     box.style.opacity = "";
   }, [current]);
@@ -250,7 +250,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
       <div
         ref={pane} data-open={open}
         onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
-        className="absolute inset-0 touch-pan-y overflow-hidden bg-background transition-[translate,box-shadow,border-radius] duration-300 ease-out motion-reduce:transition-none max-md:data-[open=true]:translate-x-[var(--drawer)] max-md:data-[open=true]:rounded-l-[1.5rem] max-md:data-[open=true]:shadow-soft md:static md:min-w-0 md:flex-1"
+        className="absolute inset-0 touch-pan-y overflow-hidden bg-background transition-[translate,box-shadow,border-radius] duration-300 ease-drawer motion-reduce:transition-none max-md:data-[open=true]:translate-x-[var(--drawer)] max-md:data-[open=true]:rounded-l-[1.5rem] max-md:data-[open=true]:shadow-soft md:static md:min-w-0 md:flex-1"
       >
         <div className="h-full" {...(phone && open ? { inert: true } : {})}>
           <Chat
