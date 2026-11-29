@@ -73,10 +73,9 @@ test("tip buttons use the price of the visit", () => {
   assert.equal(tipFor(35, 0), "");
 });
 
-test("the visit line says now, or how long until it starts", () => {
-  assert.equal(upLabel("now", "10:00", "09:45"), "Happening now");
-  assert.equal(upLabel("next", "10:00", "10:20"), "Coming up in 20 min");
-  assert.equal(upLabel("next", "10:00", "12:10"), "Coming up in 2 hr 10 min");
+test("the visit line says Now or Soon", () => {
+  assert.equal(upLabel("now"), "Now");
+  assert.equal(upLabel("next"), "Soon");
 });
 
 test("the card opens again for a new visit, or when the visit starts", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calendarSlotMinutes, drawRange, formatCalendarTime, inkOn, moveRange, pointerMinutes, resizeRange } from "./calendar-slot.ts";
+import { calendarSlotMinutes, drawRange, edgeSide, formatCalendarTime, inkOn, moveRange, pointerMinutes, resizeRange } from "./calendar-slot.ts";
 
 test("calendar clicks round to the nearest 15-minute slot", () => {
   const dayStart = 7 * 60;
@@ -94,4 +94,15 @@ test("a drawn stretch starts at 30 minutes and follows the pointer both ways", (
   assert.deepEqual(drawRange(20 * 60 + 50, 20 * 60 + 50, DAY_START, DAY_END), { start: 20 * 60 + 45, end: DAY_END });
   assert.deepEqual(drawRange(7 * 60 + 5, 6 * 60, DAY_START, DAY_END), { start: DAY_START, end: DAY_START + 15 });
   assert.deepEqual(drawRange(12 * 60, 30 * 60, DAY_START, DAY_END), { start: 12 * 60, end: DAY_END });
+});
+
+test("a dragged item held at a side edge turns the day", () => {
+  assert.equal(edgeSide(70, 56, 390), -1);
+  assert.equal(edgeSide(88, 56, 390), 0);
+  assert.equal(edgeSide(200, 56, 390), 0);
+  assert.equal(edgeSide(357, 56, 390), 0);
+  assert.equal(edgeSide(358, 56, 390), 1);
+  assert.equal(edgeSide(400, 56, 390), 1);
+  // Too narrow to have a middle: no edge at all.
+  assert.equal(edgeSide(10, 0, 80), 0);
 });

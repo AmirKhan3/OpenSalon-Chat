@@ -12,7 +12,7 @@ import { CreateAppointment } from "./create-appointment";
 import { cn } from "@/lib/utils";
 import { packLanes } from "@/lib/overlap";
 import { monthGrid, parseDate, shiftDate, shiftMonth, today, weekOf } from "@/lib/dates";
-import { calendarSlotMinutes, drawRange, formatCalendarTime, formatClock, formatRange, inkOn, moveRange, pointerMinutes, resizeRange } from "@/lib/calendar-slot";
+import { calendarSlotMinutes, drawRange, edgeSide, formatCalendarTime, formatClock, formatRange, inkOn, moveRange, pointerMinutes, resizeRange } from "@/lib/calendar-slot";
 import { conflictsFrom, describeConflict, type Conflict } from "@/lib/conflicts";
 import { downloadDaySheet } from "@/lib/day-sheet";
 import { agendaDays, CALENDAR_VIEWS, rangeLabel, SCHEDULE_DAYS, viewDays, viewStep, type CalendarViewKind } from "@/lib/calendar-views";
@@ -44,6 +44,8 @@ interface Drag {
   active: boolean;
   timer: number | null;
   columnKey: string;
+  /** The day the item was on when the drag began. */
+  date: string;
   itemKey: string | null;
   appointment: Appointment | null;
   block: BlockedSlot | null;
@@ -55,7 +57,13 @@ interface Drag {
 }
 
 /** What the drag would do if the pointer let go now. */
-interface Ghost { columnKey: string; start: number; end: number; itemKey: string | null }
+interface Ghost {
+  columnKey: string; start: number; end: number; itemKey: string | null;
+  kind: Drag["kind"];
+  /** A moved item is drawn as itself: its name, and its color when it is a booking. */
+  label: string;
+  color: string | null;
+}
 
 /**
  * Phones: the grid runs behind the assistant's box and the tab bar, down to the edge of the screen.
@@ -67,7 +75,13 @@ const UNDER_BARS = "pb-[calc(env(safe-area-inset-bottom)+5.75rem+var(--tolly-bar
 // labels and the day columns share it, so they end at the same place.
 const END_ROOM = "h-16 flex-shrink-0 md:h-3";
 
-const LONG_PRESS_MS = 450;
+const LONG_PRESS_MS = 300;
+/** Day view: a dragged item held at a side edge for this long turns to the next day. */
+const FLIP_MS = 700;
+/** Still held there: the wait before each day after the first. */
+const FLIP_AGAIN_MS = 1100;
+/** The hour labels on the left, in pixels. The left edge starts after them. */
+const HOURS_WIDTH = 56;
 /** Bookings that are over cannot be dragged. */
 const FIXED_STATUSES = ["completed", "cancelled", "no_show"];
 
@@ -259,6 +273,8 @@ export function CalendarView() {
     const box = scroller.current;
     if (!box) return;
     const from = isToday && calendarView === "day" ? Math.max(minutesNow() - 60, dayStart) : 8 * 60;
+    // A drag that turned the day keeps its place.
+    if (drag.current?.active) return;
     box.scrollTop = calendarView === "schedule" ? 0 : Math.max(0, topOf(Math.min(from, dayEnd)));
   }, [calendarDate, calendarView]);
 
@@ -303,10 +319,15 @@ export function CalendarView() {
   const setGhost = (next: Ghost | null) => { ghostRef.current = next; setGhostState(next); };
   const lastPointer = useRef({ x: 0, y: 0 });
   const scrollTimer = useRef<number | null>(null);
+  const flipTimer = useRef<number | null>(null);
+  /** The edge the finger waits at: -1 left, 1 right, 0 none. */
+  const flipSide = useRef(0);
+  /** Which side edge the dragged item is held at, to light up its arrow. */
+  const [edgeAt, setEdgeAt] = useState<-1 | 0 | 1>(0);
   /** A drag ends with a click on the same spot. This says until when to ignore it. */
   const ignoreClickUntil = useRef(0);
   // The window listeners stay the same from press to release, and call the newest code.
-  const live = useRef({ move: (_: PointerEvent) => {}, up: (_: PointerEvent) => {}, cancel: (_: PointerEvent) => {}, tick: () => {} });
+  const live = useRef({ move: (_: PointerEvent) => {}, up: (_: PointerEvent) => {}, cancel: (_: PointerEvent) => {}, tick: () => {}, flip: (_: -1 | 1) => {} });
   const listeners = useRef({
     move: (e: PointerEvent) => live.current.move(e),
     up: (e: PointerEvent) => live.current.up(e),
@@ -320,12 +341,33 @@ export function CalendarView() {
     const d = drag.current;
     if (d?.timer != null) window.clearTimeout(d.timer);
     if (scrollTimer.current !== null) { window.clearInterval(scrollTimer.current); scrollTimer.current = null; }
+    if (flipTimer.current !== null) { window.clearTimeout(flipTimer.current); flipTimer.current = null; }
+    flipSide.current = 0;
     drag.current = null;
     window.removeEventListener("pointermove", listeners.move);
     window.removeEventListener("pointerup", listeners.up);
     window.removeEventListener("pointercancel", listeners.cancel);
   };
-  const stopDrag = () => { clearDrag(); setGhost(null); };
+  const stopDrag = () => { clearDrag(); setGhost(null); setEdgeAt(0); };
+
+  /** Day view: which side edge a moved item is held at. */
+  const sideAt = (d: Drag, x: number): -1 | 0 | 1 => {
+    const box = scroller.current;
+    if (!box || d.kind !== "move" || calendarView !== "day") return 0;
+    const rect = box.getBoundingClientRect();
+    return edgeSide(x, rect.left + HOURS_WIDTH, rect.right);
+  };
+  /** Starts or stops the wait before the day turns. */
+  const watchEdge = (d: Drag, x: number) => {
+    const side = sideAt(d, x);
+    setEdgeAt(side);
+    // The wait starts again when the finger leaves the edge, or jumps to the other one.
+    if (side !== flipSide.current && flipTimer.current !== null) { window.clearTimeout(flipTimer.current); flipTimer.current = null; }
+    flipSide.current = side;
+    if (side !== 0 && flipTimer.current === null) {
+      flipTimer.current = window.setTimeout(() => live.current.flip(side), FLIP_MS);
+    }
+  };
 
   const ghostAt = (d: Drag, x: number, y: number): Ghost | null => {
     let key = d.columnKey;
@@ -344,7 +386,11 @@ export function CalendarView() {
     const range = d.kind === "new" ? drawRange(d.grab, at, dayStart, dayEnd)
       : d.kind === "move" ? moveRange(at - d.grab, d.end - d.start, dayStart, dayEnd)
       : resizeRange(d.start, at, dayEnd);
-    return { columnKey: key, itemKey: d.itemKey, ...range };
+    return {
+      columnKey: key, itemKey: d.itemKey, kind: d.kind, ...range,
+      label: d.appointment ? d.appointment.client_name || "Booking" : d.block ? d.block.reason || "Blocked" : "",
+      color: d.appointment ? colorOf(d.appointment.staff_id) : null,
+    };
   };
 
   const activateDrag = () => {
@@ -354,6 +400,8 @@ export function CalendarView() {
     d.timer = null;
     if (d.touch) { try { navigator.vibrate?.(10); } catch { /* Not every phone can buzz. */ } }
     setGhost(ghostAt(d, lastPointer.current.x, lastPointer.current.y));
+    // A finger held still at an edge sends no move, so check the edge here too.
+    watchEdge(d, lastPointer.current.x);
   };
 
   // Phones: the header floats over the grid as glass. The grid needs to know how tall it is.
@@ -422,12 +470,13 @@ export function CalendarView() {
       return;
     }
 
-    const moved = g.columnKey !== d.columnKey;
+    const otherColumn = g.columnKey !== d.columnKey;
+    const moved = otherColumn || column.date !== d.date;
     if (!moved && g.start === d.start && g.end === d.end) return;
     // An item that is not on a slot line (10:07) and was only held, not moved, keeps its time.
     const held = moveRange(d.start, d.end - d.start, dayStart, dayEnd);
     if (!moved && d.kind === "move" && g.start === held.start && g.end === held.end) return;
-    const toStaff = !manyDays && moved && column.staffId !== null ? { staff_id: column.staffId } : {};
+    const toStaff = !manyDays && otherColumn && column.staffId !== null ? { staff_id: column.staffId } : {};
 
     if (d.appointment) {
       const apt = d.appointment;
@@ -476,6 +525,7 @@ export function CalendarView() {
         return;
       }
       setGhost(ghostAt(d, e.clientX, e.clientY));
+      watchEdge(d, e.clientX);
       if (edgeStep(d) !== 0 && scrollTimer.current === null) scrollTimer.current = window.setInterval(() => live.current.tick(), 16);
     },
     tick: () => {
@@ -489,6 +539,15 @@ export function CalendarView() {
       const before = box.scrollTop;
       box.scrollTop = before + step;
       if (box.scrollTop !== before) setGhost(ghostAt(d, lastPointer.current.x, lastPointer.current.y));
+    },
+    flip: (side) => {
+      flipTimer.current = null;
+      const d = drag.current;
+      if (!d?.active || sideAt(d, lastPointer.current.x) !== side) return;
+      if (d.touch) { try { navigator.vibrate?.(10); } catch { /* Not every phone can buzz. */ } }
+      shiftDay(side);
+      // Still held there: the day after that comes next, a little slower.
+      flipTimer.current = window.setTimeout(() => live.current.flip(side), FLIP_AGAIN_MS);
     },
     up: (e) => {
       const d = drag.current;
@@ -528,7 +587,7 @@ export function CalendarView() {
     drag.current = {
       kind, touch, pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false,
       timer: touch ? window.setTimeout(activateDrag, LONG_PRESS_MS) : null,
-      columnKey: column.key, itemKey: item?.key ?? null, appointment: item?.appointment ?? null, block: item?.block ?? null,
+      columnKey: column.key, date: column.date, itemKey: item?.key ?? null, appointment: item?.appointment ?? null, block: item?.block ?? null,
       start: item?.start ?? at, end: item?.end ?? at, grab: item && kind === "move" ? at - item.start : at,
     };
     window.addEventListener("pointermove", listeners.move);
@@ -670,7 +729,7 @@ export function CalendarView() {
           </div>
         </div>
 
-        <div id="calendar-month" className={cn("pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
+        <div id="calendar-month" className={cn("mt-[var(--now-bar,0rem)] pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
           <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground" aria-hidden="true">
             {DAY_LETTERS.map((letter, index) => <span key={index} className="py-1">{letter}</span>)}
           </div>
@@ -923,7 +982,7 @@ export function CalendarView() {
                 data-calendar-column={column.key}
                 className="relative shrink-0 cursor-crosshair select-none [-webkit-touch-callout:none]"
                 style={{ height: totalHeight }}
-                aria-label={`${column.name} schedule. Tap empty time to add a booking. Press and hold to draw a time, or to move a booking or a block.`}
+                aria-label={`${column.name} schedule. Tap empty time to add a booking. Press and hold to draw a time. Drag a booking or a block to move it.`}
                 onPointerDown={(event) => {
                   if (!(event.target as HTMLElement).closest("[data-calendar-item]")) beginDrag(event, column);
                 }}
@@ -947,7 +1006,26 @@ export function CalendarView() {
                   </div>
                 )}
 
-                {ghost && ghost.columnKey === column.key && (
+                {ghost && ghost.columnKey === column.key && ghost.kind === "move" && (
+                  <div
+                    className={cn("pointer-events-none absolute left-1 right-1 z-40 overflow-hidden rounded-[6px] px-2 py-1 text-xs leading-tight shadow-lg ring-2 ring-primary", !ghost.color && "bg-muted text-muted-foreground")}
+                    style={{
+                      top: topOf(ghost.start), height: Math.max(topOf(ghost.end) - topOf(ghost.start), 26),
+                      ...(ghost.color ? { backgroundColor: ghost.color, color: inkOn(ghost.color) } : {}),
+                    }}
+                    aria-hidden="true"
+                  >
+                    {topOf(ghost.end) - topOf(ghost.start) < 44 ? (
+                      <div className="truncate"><span className="font-semibold">{ghost.label}</span> {formatRange(formatCalendarTime(ghost.start), formatCalendarTime(ghost.end))}</div>
+                    ) : (
+                      <>
+                        <div className="truncate text-sm font-semibold">{ghost.label}</div>
+                        <div className="truncate font-medium">{formatRange(formatCalendarTime(ghost.start), formatCalendarTime(ghost.end))}</div>
+                      </>
+                    )}
+                  </div>
+                )}
+                {ghost && ghost.columnKey === column.key && ghost.kind !== "move" && (
                   <div
                     className="pointer-events-none absolute left-0.5 right-0.5 z-40 overflow-hidden rounded-[6px] border-2 border-primary bg-primary/15 px-1.5 py-0.5 text-xs font-semibold leading-4 whitespace-nowrap text-foreground"
                     style={{ top: topOf(ghost.start), height: Math.max(topOf(ghost.end) - topOf(ghost.start), 24) }}
@@ -1014,7 +1092,7 @@ export function CalendarView() {
                       type="button"
                       data-calendar-item
                       onPointerDown={grip}
-                      className={cn("absolute z-20 cursor-pointer overflow-hidden rounded-[6px] py-1 text-left leading-tight transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1", manyDays ? "px-1 md:px-2" : "px-2", lifted && "opacity-40")}
+                      className={cn("absolute z-20 overflow-hidden rounded-[6px] py-1 text-left leading-tight transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1", manyDays ? "px-1 md:px-2" : "px-2", FIXED_STATUSES.includes(apt.status) ? "cursor-pointer" : "cursor-grab", lifted && "opacity-40")}
                       style={{ ...lane, top: top + 1, height: Math.max(height - 2, 26), backgroundColor: colorOf(apt.staff_id), color: inkOn(colorOf(apt.staff_id)) }}
                       onClick={() => navigate(`/appointments/${apt.id}`)}
                       title={`${range} ${apt.client_name ?? ""}`}
@@ -1040,6 +1118,23 @@ export function CalendarView() {
         </div>
       </div>
       )}
+
+      {/* Day view, while an item is moved: hold it at a side to turn the day. */}
+      {ghost?.kind === "move" && calendarView === "day" && (() => {
+        const rect = scroller.current?.getBoundingClientRect();
+        if (!rect) return null;
+        const top = (Math.max(rect.top, 0) + Math.min(rect.bottom, window.innerHeight)) / 2 - 28;
+        const arrow = (side: -1 | 1) => (
+          <span
+            className={cn("pointer-events-none fixed z-50 flex h-14 w-9 items-center justify-center rounded-full print:hidden", edgeAt === side ? "bg-primary text-primary-foreground shadow-lg" : "glass-thick text-muted-foreground")}
+            style={{ top, left: side === -1 ? rect.left + HOURS_WIDTH + 4 : rect.right - 40 }}
+            aria-hidden="true"
+          >
+            {side === -1 ? <ChevronLeftIcon className="h-5 w-5" /> : <ChevronRightIcon className="h-5 w-5" />}
+          </span>
+        );
+        return <>{arrow(-1)}{arrow(1)}</>;
+      })()}
 
       {/* Phones: one square button to book. */}
       {!showCreate && (

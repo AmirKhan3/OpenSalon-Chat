@@ -9,9 +9,6 @@ import { ChatWidgets } from "./chat-widgets";
 import { chatTime, type ChatMessage } from "./inbox";
 import { TollyInput } from "./tolly-input";
 import { BubblesSkeleton } from "./skeletons";
-import { VisitBubble } from "./visit-bubble";
-import { useNextUp } from "../hooks/use-next-up";
-import { useIsPhone } from "../hooks/use-is-phone";
 
 interface AssistantChat { id: number; title: string; agent_name: string; configured: boolean; thinking: boolean; messages: (ChatMessage & { widgets?: Widget[] })[] }
 interface ChatRow { id: number; title: string; main: boolean; preview: string; last_message_at: string | null; thinking: boolean; unread: boolean }
@@ -131,7 +128,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
     <div className="relative flex h-full min-h-0 w-full overflow-hidden [--drawer:min(20rem,85%)] md:mx-auto md:max-w-5xl">
       <nav
         ref={drawer} aria-label="Chats" {...(shut ? { inert: true } : {})}
-        className="absolute inset-y-0 left-0 flex w-[var(--drawer)] flex-col md:static md:w-72 md:flex-shrink-0 md:border-r md:border-hairline"
+        className="absolute inset-y-0 left-0 flex w-[var(--drawer)] flex-col pb-[calc(env(safe-area-inset-bottom)+5.25rem)] pt-[var(--page-top,0px)] md:static md:pb-0 md:pt-0 md:w-72 md:flex-shrink-0 md:border-r md:border-hairline"
       >
         <div className="flex h-16 flex-shrink-0 items-start justify-between gap-3 pl-4 pr-3 pt-2 md:h-auto md:items-center md:pb-2 md:pt-6">
           <p className="flex min-h-11 min-w-0 items-center gap-2.5">
@@ -148,7 +145,7 @@ export function AssistantPage({ id, navigate }: { id?: string | null; navigate: 
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 pt-[var(--now-bar,0rem)] md:pt-0">
           <ChatLink
             title="Main chat" icon name={name} selected={isMain} onClick={() => go("/assistant")}
             row={main ? { ...main, unread: main.unread && !isMain } : undefined} empty="Always here"
@@ -334,8 +331,6 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
     }
   };
 
-  // The visit happening now or coming up floats under the header on phones.
-  const visit = useNextUp(useIsPhone());
   const name = chat?.agent_name ?? listName;
   const title = chatHeading(target, home, chat?.title, name);
   const messages = chat?.messages ?? [];
@@ -353,7 +348,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
       </header>
 
       {/* Phones: the name floats over the chat, and the chat scrolls under it. */}
-      <div className="glass-head pointer-events-none absolute inset-x-0 top-0 z-10 flex h-16 items-start justify-between gap-3 px-4 pt-2 md:hidden">
+      <div className="glass-head pointer-events-none absolute inset-x-0 top-[var(--page-top,0px)] z-10 flex h-16 items-start justify-between gap-3 px-4 pt-2 md:hidden">
         <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
           <button
             type="button" onClick={onList} aria-label={waiting ? "All chats. A new answer is waiting." : "All chats"} title="All chats"
@@ -376,9 +371,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         )}
       </div>
 
-      {visit.up && <VisitBubble up={visit.up} clock={visit.clock} sums={visit.sums} className="absolute inset-x-0 top-16 z-10 md:hidden" />}
-
-      <div ref={list} data-slide className={cn("min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 md:pb-4 md:pt-4", visit.up ? "pt-[7.75rem]" : "pt-16")} aria-live="polite">
+      <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+10rem)] pt-[calc(var(--page-top,0px)+4rem+var(--now-bar,0rem))] md:pb-4 md:pt-4" aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
 
         {!fresh && !chat && error === null && <BubblesSkeleton className="pt-2" />}
@@ -388,7 +381,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         )}
 
         {chat && !chat.configured && (
-          <p className="rounded-[1.25rem] border border-hairline bg-card px-4 py-3 text-sm shadow-soft">
+          <p className="rounded-[1.25rem] border border-hairline bg-card px-4 py-3 text-sm">
             {name} is off right now. Ask the person who set up your app to turn it on.
           </p>
         )}
@@ -399,7 +392,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
             <p className="mt-1 text-sm text-muted-foreground">
               {fresh ? "Use it for a separate topic. Your main chat stays as it is." : "Ask about your schedule or open times."}
             </p>
-            <ul className="mt-5 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+            <ul className="mt-5 divide-y divide-border overflow-hidden rounded-[1.25rem] border border-hairline bg-card">
               {IDEAS.map((idea) => (
                 <li key={idea}>
                   <button type="button" disabled={sending} onClick={() => { send(idea).catch(() => {}); }} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-primary active:bg-muted disabled:opacity-50">
@@ -441,8 +434,11 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         )}
       </div>
 
-      {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-      {!lost && <TollyInput id="assistant-message" name={name} hints={blank ? tollyHints("assistant", name) : undefined} onSend={send} className="mx-3 md:mb-4" />}
+      {/* Phones: the text box floats above the tab bar, and the chat scrolls under both. */}
+      <div className="absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] z-10 md:static">
+        {error && <p role="alert" className="mx-3 mb-2 rounded-xl border border-hairline bg-card px-3 py-2 text-sm text-destructive md:mx-0 md:rounded-none md:border-0 md:bg-transparent md:px-4 md:py-0">{error}</p>}
+        {!lost && <TollyInput id="assistant-message" name={name} hints={blank ? tollyHints("assistant", name) : undefined} onSend={send} className="mx-3 md:mb-4" />}
+      </div>
     </div>
   );
 }

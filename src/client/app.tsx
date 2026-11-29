@@ -5,6 +5,8 @@ import { AppContext } from "./context";
 import { useAppState } from "./hooks/use-app";
 import { useRouter } from "./hooks/use-router";
 import { useIsPhone } from "./hooks/use-is-phone";
+import { useNextUp } from "./hooks/use-next-up";
+import { VisitBubble } from "./components/visit-bubble";
 import { backFor, screenFor, shouldResetScroll } from "@/lib/phone-nav";
 import { forgetChats } from "@/lib/chat-cache";
 import { Sidebar } from "./components/sidebar";
@@ -112,9 +114,21 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
 
   // Phones: the calendar runs to the bottom edge, behind the assistant's box and the tab bar. It keeps its own room at the end.
   const edgeToEdge = view === "calendar" && !appState.loading;
+  // Phones: the main chat fills the screen, and scrolls under the header and the tab bar.
+  const ownEdges = view === "assistant" && !appState.loading;
 
   // Pages opened from the Profile screen show a link back to it on phones.
   const back = isPhone ? backFor(view, Boolean(id)) : null;
+
+  // Phones: the visit happening now or coming up floats under the header of every screen.
+  const visit = useNextUp(isPhone && !isAgent);
+  const showVisit = isPhone && !isAgent && visit.up !== null;
+  // Tell the pages how much room the folded pill takes, so it does not sit on their first lines.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (showVisit) { root.setAttribute("data-now", ""); root.style.setProperty("--now-bar", "3.75rem"); }
+    return () => { root.removeAttribute("data-now"); root.style.removeProperty("--now-bar"); };
+  }, [showVisit]);
 
   // The app fills the screen and scrolls inside itself. Stop the page behind it from moving or bouncing.
   useEffect(() => {
@@ -163,10 +177,10 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <AppContext.Provider value={appState}>
-      <div className={`fixed inset-0 flex flex-col overflow-hidden ${edgeToEdge ? "md:pb-[env(safe-area-inset-bottom)]" : "pb-[env(safe-area-inset-bottom)]"} pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible`}>
+      <div className={`fixed inset-0 flex flex-col overflow-hidden md:pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible`}>
         <Sidebar currentView={view} onLogout={onLogout} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col print:block">
-        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge ? "" : "pb-[calc(5.25rem+var(--tolly-bar,0rem))]"} ${back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} pt-[max(env(safe-area-inset-top),0.5rem)] md:pb-0 md:pt-0 md:[--page-top:0px] print:overflow-visible print:p-0`}>
+        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge || ownEdges ? "" : "pb-[calc(env(safe-area-inset-bottom)+5.25rem+var(--tolly-bar,0rem))]"} ${back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} ${ownEdges ? "" : "pt-[max(env(safe-area-inset-top),0.5rem)]"} md:pb-0 md:pt-0 md:[--page-top:0px] print:overflow-visible print:p-0`}>
           {appState.loading ? (
             <PageSkeleton view={view} hasId={id !== null && id !== undefined} />
           ) : (
@@ -183,6 +197,12 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
         )}
         </div>
       </div>
+      {showVisit && visit.up && (
+        <VisitBubble
+          up={visit.up} clock={visit.clock} sums={visit.sums}
+          className={`fixed inset-x-0 z-30 md:hidden print:hidden ${back ? "top-[calc(max(env(safe-area-inset-top),0.5rem)+6.5rem)]" : "top-[calc(max(env(safe-area-inset-top),0.5rem)+4rem)]"}`}
+        />
+      )}
       <MobileNav screen={view} />
       <ErrorBanner />
     </AppContext.Provider>

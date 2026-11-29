@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { api } from "../api";
+import { api, CHANGED_EVENT } from "../api";
 import { today } from "@/lib/dates";
 import { clockOf, nextUp, type NextUp } from "@/lib/next-up";
 import type { Appointment } from "../types";
@@ -43,6 +43,14 @@ export function useNextUp(on = true): { up: NextUp<Appointment> | null; clock: s
     setDate(today());
     const timer = setInterval(() => { setClock(clockOf(new Date())); setDate(today()); }, CLOCK_MS);
     return () => clearInterval(timer);
+  }, [on]);
+
+  // A payment or a moved booking anywhere in the app shows here at once.
+  useEffect(() => {
+    if (!on) return;
+    const again = () => setTries((n) => n + 1);
+    window.addEventListener(CHANGED_EVENT, again);
+    return () => window.removeEventListener(CHANGED_EVENT, again);
   }, [on]);
 
   const up = on ? nextUp(list, date, clock) : null;

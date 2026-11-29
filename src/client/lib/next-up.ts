@@ -53,9 +53,9 @@ export function inWords(minutes: number): string {
   return rest === 0 ? `in ${hours} hr` : `in ${hours} hr ${rest} min`;
 }
 
-/** The short line for a visit: "Happening now", or "Coming up in 20 min". */
-export function upLabel(kind: "now" | "next", clock: string, start: string): string {
-  return kind === "now" ? "Happening now" : `Coming up ${inWords(minutesUntil(clock, start))}`;
+/** The short line for a visit: "Now" or "Soon". The card shows the times. */
+export function upLabel(kind: "now" | "next"): string {
+  return kind === "now" ? "Now" : "Soon";
 }
 
 /**

@@ -65,6 +65,17 @@ export function pointerMinutes(offsetY: number, height: number, dayStart: number
 
 const snap = (minutes: number, interval: number) => Math.round(minutes / interval) * interval;
 
+/**
+ * Which side edge a dragged item is held at: -1 for the left, 1 for the right, 0 for neither.
+ * Held there, the calendar turns to the day before or the day after.
+ */
+export function edgeSide(x: number, left: number, right: number, zone = 32): -1 | 0 | 1 {
+  if (right - left < zone * 3) return 0;
+  if (x < left + zone) return -1;
+  if (x >= right - zone) return 1;
+  return 0;
+}
+
 /** A dragged item: it keeps its length, lands on a slot line, and stays inside the day. */
 export function moveRange(start: number, length: number, dayStart: number, dayEnd: number, interval = 15): MinuteRange {
   const size = Math.min(Math.max(length, interval), dayEnd - dayStart);

@@ -43,7 +43,7 @@ export function VisitBubble({ up, clock, sums, className }: {
 
   const apt = up.appointment;
   const now = up.kind === "now";
-  const label = upLabel(up.kind, clock, apt.start_time);
+  const label = upLabel(up.kind);
   const who = apt.client_name ?? "Client";
   const what = apt.service_names
     || (apt.appointment_services ?? []).map((s) => s.service_name).filter(Boolean).join(", ");

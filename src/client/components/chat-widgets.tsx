@@ -46,7 +46,7 @@ function Card({ icon: IconOf, title, sub, children }: { icon: Icon; title: strin
   };
 
   return (
-    <section ref={frame} className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+    <section ref={frame} className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card">
       <header className="flex items-center gap-3 px-4 pb-2.5 pt-3.5">
         <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-wash text-primary" aria-hidden="true">
           <IconOf className="h-5 w-5" />
@@ -175,7 +175,7 @@ function BookingsCard({ w }: { w: Of<"bookings"> }) {
 /** A client profile. */
 function ClientProfile({ c }: { c: ClientCard }) {
   return (
-    <section className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+    <section className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card">
       <header className="flex items-center gap-3 px-4 py-3.5">
         <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-primary to-primary-strong text-base font-medium text-primary-foreground" aria-hidden="true">{initials(c.name)}</span>
         <div className="min-w-0 flex-1">
@@ -197,7 +197,7 @@ function ClientProfile({ c }: { c: ClientCard }) {
       )}
       {c.coming.length > 0 && (
         <>
-          <p className="border-t border-border bg-wash px-4 py-1.5 text-sm font-medium">Coming up</p>
+          <p className="border-t border-border bg-wash px-4 py-1.5 text-sm font-medium">Soon</p>
           <Rows>
             {c.coming.map((b, i) => (
               <li key={b.reference || i} className="flex min-h-[3.25rem] items-center justify-between gap-3 px-4 py-2.5">
@@ -484,7 +484,7 @@ function TextPreviewCard({ w }: { w: Of<"text_preview"> }) {
 /** A receipt for something the assistant did. */
 function DoneCard({ w }: { w: Of<"done"> }) {
   return (
-    <section className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card shadow-soft">
+    <section className="overflow-hidden rounded-[1.25rem] border border-hairline bg-card">
       <header className="flex items-center gap-3 px-4 py-3.5">
         <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-success-soft text-success-foreground" aria-hidden="true"><CheckIcon className="h-5 w-5" /></span>
         <h3 className="min-w-0 truncate text-base font-medium">{w.title || "Done"}</h3>

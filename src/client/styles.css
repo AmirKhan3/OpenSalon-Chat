@@ -138,7 +138,7 @@
   --glass-cast-near: rgba(34, 38, 44, 0.08);
   --glass-glare: rgba(255, 255, 255, 0.5);
   /* Tinted glass: the one main action on a screen. Steel shows through. */
-  --glass-tint: rgba(58, 74, 92, 0.86);
+  --glass-tint: rgba(58, 74, 92, 0.72);
   --glass-tint-solid: var(--primary);
   --glass-tint-foreground: #ffffff;
   --glass-tint-glint: rgba(255, 255, 255, 0.45);
@@ -240,7 +240,7 @@
   --glass-cast: rgba(0, 0, 0, 0.55);
   --glass-cast-near: rgba(0, 0, 0, 0.3);
   --glass-glare: rgba(255, 255, 255, 0.08);
-  --glass-tint: rgba(169, 188, 207, 0.9);
+  --glass-tint: rgba(169, 188, 207, 0.66);
   --glass-tint-foreground: #14181d;
   --glass-tint-glint: rgba(255, 255, 255, 0.55);
   --glass-tint-edge: rgba(255, 255, 255, 0.16);
@@ -369,29 +369,10 @@
   }
 }
 
-/* Headers. The glass is solid at the top and fades to clear at the bottom,
-   so the page blurs away as it scrolls under the title. The element needs a
-   position (sticky, absolute or relative). --head-up and --head-bleed let the
-   glass reach past the element, up to the top of the screen and out to the sides. */
+/* Headers. They are clear: the page shows through as it scrolls under the title.
+   Only the buttons and pills in a header are glass. */
 @utility glass-head {
   isolation: isolate;
-  &::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-    inset: calc(-1 * var(--head-up, 0px)) calc(-1 * var(--head-bleed, 0px)) -1rem;
-    background-image: linear-gradient(
-      to bottom,
-      var(--background) 0%,
-      color-mix(in srgb, var(--background) 72%, transparent) 55%,
-      color-mix(in srgb, var(--background) 45%, transparent) 100%
-    );
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
-  }
 }
 
 /* A row of glass with no fade: the day names above the calendar grid. */
@@ -410,22 +391,7 @@
   --head-up: calc(var(--page-top, 0px) + 1.5rem);
   --head-bleed: 1rem;
 }
-/* Wide screens: the glass also fades out at its sides, so it has no hard edge. */
-@media (min-width: 48rem) {
-  .page-head.glass-head::before {
-    --head-bleed: 1.5rem;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%), linear-gradient(to right, transparent 0, #000 1.5rem, #000 calc(100% - 1.5rem), transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%), linear-gradient(to right, transparent 0, #000 1.5rem, #000 calc(100% - 1.5rem), transparent 100%);
-    -webkit-mask-composite: source-in;
-    mask-composite: intersect;
-  }
-}
-@media (min-width: 48rem) {
-  /* Wide screens: a form is a sheet, and its title does not float. */
-  .page-sheet-head.glass-head::before { display: none; }
-}
 @media print {
-  .glass-head::before { display: none; }
   .page-head { position: static; }
 }
 
@@ -438,7 +404,6 @@
   .glass-tint {
     background-color: var(--glass-bg-solid);
   }
-  .glass-head::before,
   .glass-row {
     background-image: none;
     background-color: var(--background);
@@ -454,7 +419,6 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .glass-head::before,
   .glass-row {
     background-image: none;
     background-color: var(--background);
@@ -665,6 +629,10 @@ html.app-locked [role="button"] {
 .visit-bubble[data-open] .visit-bubble-name { opacity: 0; }
 .visit-bubble-turn { transition: rotate 300ms var(--ease-drawer); }
 .visit-bubble[data-open] .visit-bubble-turn { rotate: 180deg; }
+/* Phones: the folded pill floats under each page header. The page starts below it. */
+@media (max-width: 767px) {
+  html[data-now] .page-head { margin-bottom: 4rem; }
+}
 @keyframes bubble-in {
   from { opacity: 0; transform: translateY(-0.75rem) scale(0.94); }
 }

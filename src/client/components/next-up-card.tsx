@@ -14,7 +14,7 @@ const money = (n: number) => `$${n.toFixed(2)}`;
  */
 export function NextUpCard() {
   const { navigate } = useApp();
-  const { up, clock, sums, reload } = useNextUp();
+  const { up, sums, reload } = useNextUp();
 
   if (!up) return null;
   const apt = up.appointment;
@@ -36,7 +36,7 @@ export function NextUpCard() {
           <div className="min-w-0 flex-1 space-y-1">
             <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               {now && <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />}
-              {upLabel(up.kind, clock, apt.start_time)}
+              {upLabel(up.kind)}
             </p>
             <p className="truncate text-2xl font-medium leading-tight tracking-tight">{apt.client_name ?? "Client"}</p>
             <p className="truncate text-sm text-muted-foreground">
