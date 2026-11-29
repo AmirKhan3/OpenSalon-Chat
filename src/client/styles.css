@@ -142,7 +142,7 @@
   --glass-tint-cast: rgba(40, 52, 63, 0.55);
 
   /* Type: how round the letters are. 0 is sharp, 100 is fully round. */
-  --type-roundness: 65;
+  --type-roundness: 100;
 
   /* Accent: blued steel, like clipper blades. Links, selected things and small marks. */
   --primary: #3a4a5c;
