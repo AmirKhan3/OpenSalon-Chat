@@ -646,6 +646,34 @@ html.app-locked [role="button"] {
 @keyframes page-out {
   to { transform: translateX(100%); }
 }
+/* The visit bubble under the header. It comes in as a full card, then folds to a small pill.
+   The width moves between two set sizes, and the rest of the card opens with a grid row. */
+.visit-bubble {
+  width: min(20rem, 100%);
+  animation: bubble-in 420ms var(--ease-drawer) both;
+  transition: width 360ms var(--ease-drawer);
+}
+.visit-bubble[data-open] { width: min(24rem, 100%); }
+.visit-bubble-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 360ms var(--ease-drawer), opacity 220ms var(--ease-out);
+}
+.visit-bubble[data-open] .visit-bubble-more { grid-template-rows: 1fr; opacity: 1; }
+.visit-bubble-name { transition: opacity 200ms var(--ease-out); }
+.visit-bubble[data-open] .visit-bubble-name { opacity: 0; }
+.visit-bubble-turn { transition: rotate 300ms var(--ease-drawer); }
+.visit-bubble[data-open] .visit-bubble-turn { rotate: 180deg; }
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(-0.75rem) scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visit-bubble { animation: sheet-fade-in 200ms var(--ease-out) both; transition: none; }
+  .visit-bubble-more { transition: opacity 150ms var(--ease-out); }
+  .visit-bubble-turn { transition: none; }
+}
+
 @keyframes sheet-in {
   from { transform: translateY(var(--sheet-from)); opacity: 0.6; }
 }

@@ -53,6 +53,19 @@ export function inWords(minutes: number): string {
   return rest === 0 ? `in ${hours} hr` : `in ${hours} hr ${rest} min`;
 }
 
+/** The short line for a visit: "Happening now", or "Coming up in 20 min". */
+export function upLabel(kind: "now" | "next", clock: string, start: string): string {
+  return kind === "now" ? "Happening now" : `Coming up ${inWords(minutesUntil(clock, start))}`;
+}
+
+/**
+ * What the visit on show is. When it changes, the card opens again:
+ * a new visit came up, or the one that was coming up has started.
+ */
+export function upKey(up: NextUp<UpItem> | null): string {
+  return up ? `${up.appointment.id}:${up.kind}` : "";
+}
+
 /** True on an iPhone or iPad. An iPad can say it is a Mac, so touch points decide. */
 export function isIos(userAgent: string, platform = "", touchPoints = 0): boolean {
   if (/iPhone|iPad|iPod/.test(userAgent)) return true;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clockOf, inWords, isIos, minutesUntil, nextUp, tipFor } from "./next-up.ts";
+import { clockOf, inWords, isIos, minutesUntil, nextUp, tipFor, upKey, upLabel } from "./next-up.ts";
 
 const DAY = "2026-03-03";
 const visit = (id: number, start: string, end: string, status = "booked", date = DAY) => ({
@@ -71,4 +71,18 @@ test("tip buttons use the price of the visit", () => {
   assert.equal(tipFor(35, 15), "5.25");
   assert.equal(tipFor(0, 20), "");
   assert.equal(tipFor(35, 0), "");
+});
+
+test("the visit line says now, or how long until it starts", () => {
+  assert.equal(upLabel("now", "10:00", "09:45"), "Happening now");
+  assert.equal(upLabel("next", "10:00", "10:20"), "Coming up in 20 min");
+  assert.equal(upLabel("next", "10:00", "12:10"), "Coming up in 2 hr 10 min");
+});
+
+test("the card opens again for a new visit, or when the visit starts", () => {
+  const visit = { id: 4, status: "booked", scheduled_date: "2026-05-01", start_time: "10:00", end_time: "10:30" };
+  assert.equal(upKey(null), "");
+  assert.equal(upKey({ kind: "next", appointment: visit }), "4:next");
+  assert.notEqual(upKey({ kind: "next", appointment: visit }), upKey({ kind: "now", appointment: visit }));
+  assert.notEqual(upKey({ kind: "next", appointment: visit }), upKey({ kind: "next", appointment: { ...visit, id: 5 } }));
 });

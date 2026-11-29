@@ -4,7 +4,7 @@ import type { View } from "../types";
 export type TabKey = "agent" | "calendar" | "inbox" | "profile";
 
 export const PHONE_TABS: { key: TabKey; path: string; label: string }[] = [
-  { key: "agent", path: "/dashboard", label: "Home" },
+  { key: "agent", path: "/assistant", label: "Home" },
   { key: "calendar", path: "/calendar", label: "Calendar" },
   { key: "inbox", path: "/inbox", label: "Inbox" },
   { key: "profile", path: "/profile", label: "Profile" },
@@ -61,6 +61,15 @@ export function backFor(screen: View, hasId: boolean): { path: string; label: st
 }
 
 /**
+ * The screen to show. On a phone the app opens on the main chat.
+ * On a wider screen it opens on the Home page.
+ * `home` is true when the address is "/" with nothing after it.
+ */
+export function screenFor(view: View, home: boolean, isPhone: boolean): View {
+  return isPhone && home && view === "dashboard" ? "assistant" : view;
+}
+
+/**
  * The grey words in the assistant's box. They change with the screen, so they hint at what it can do there.
  * The box shows them one after another. `name` is the assistant's name from Settings.
  */
@@ -98,7 +107,7 @@ export function letterDelays(text: string): number[] {
 
 /**
  * The tab to light up for a screen. Screens with no tab of their own belong to "Profile".
- * Home is the first tab. The chats with the assistant open from Home, so they keep it lit.
+ * Home is the first tab. On a phone it is the main chat with the assistant.
  */
 export function tabFor(screen: View): TabKey {
   switch (screen) {

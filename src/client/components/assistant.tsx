@@ -9,6 +9,9 @@ import { ChatWidgets } from "./chat-widgets";
 import { chatTime, type ChatMessage } from "./inbox";
 import { TollyInput } from "./tolly-input";
 import { BubblesSkeleton } from "./skeletons";
+import { VisitBubble } from "./visit-bubble";
+import { useNextUp } from "../hooks/use-next-up";
+import { useIsPhone } from "../hooks/use-is-phone";
 
 interface AssistantChat { id: number; title: string; agent_name: string; configured: boolean; thinking: boolean; messages: (ChatMessage & { widgets?: Widget[] })[] }
 interface ChatRow { id: number; title: string; main: boolean; preview: string; last_message_at: string | null; thinking: boolean; unread: boolean }
@@ -331,6 +334,8 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
     }
   };
 
+  // The visit happening now or coming up floats under the header on phones.
+  const visit = useNextUp(useIsPhone());
   const name = chat?.agent_name ?? listName;
   const title = chatHeading(target, home, chat?.title, name);
   const messages = chat?.messages ?? [];
@@ -371,7 +376,9 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         )}
       </div>
 
-      <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 pt-16 md:pb-4 md:pt-4" aria-live="polite">
+      {visit.up && <VisitBubble up={visit.up} clock={visit.clock} sums={visit.sums} className="absolute inset-x-0 top-16 z-10 md:hidden" />}
+
+      <div ref={list} data-slide className={cn("min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-3 md:pb-4 md:pt-4", visit.up ? "pt-[7.75rem]" : "pt-16")} aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
 
         {!fresh && !chat && error === null && <BubblesSkeleton className="pt-2" />}

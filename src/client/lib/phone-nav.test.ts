@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
   assert.deepEqual(PHONE_TABS.map((t) => t.key), ["agent", "calendar", "inbox", "profile"]);
   assert.equal(PHONE_TABS[3].path, "/profile");
-  assert.equal(PHONE_TABS[0].path, "/dashboard");
+  assert.equal(PHONE_TABS[0].path, "/assistant");
   assert.equal(PHONE_TABS[0].label, "Home");
   assert.equal(PHONE_TABS[1].path, "/calendar");
+});
+
+test("a phone opens on the main chat, a wide screen on the Home page", () => {
+  assert.equal(screenFor("dashboard", true, true), "assistant");
+  assert.equal(screenFor("dashboard", true, false), "dashboard");
+  // The Home page still opens at /dashboard.
+  assert.equal(screenFor("dashboard", false, true), "dashboard");
+  for (const isPhone of [true, false]) {
+    assert.equal(screenFor("calendar", false, isPhone), "calendar");
+    assert.equal(screenFor("assistant", false, isPhone), "assistant");
+  }
 });
 
 test("each screen lights up the right tab", () => {
