@@ -194,7 +194,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
       </div>
       {showVisit && visit.up && (
         <VisitBubble
-          up={visit.up} sums={visit.sums}
+          up={visit.up} clock={visit.clock} sums={visit.sums}
           className={`fixed inset-x-0 z-30 md:hidden print:hidden ${back ? "top-[calc(max(env(safe-area-inset-top),0.5rem)+3rem)]" : "top-[calc(max(env(safe-area-inset-top),0.5rem)+0.5rem)]"}`}
         />
       )}

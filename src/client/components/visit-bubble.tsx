@@ -3,7 +3,7 @@ import { ChevronRightIcon, ChevronUpIcon } from "@heroicons/react/24/outline";
 import { useApp } from "../context";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/lib/calendar-slot";
-import { upKey, upLabel, type NextUp } from "@/lib/next-up";
+import { inWords, minutesUntil, pillWait, progressOf, shortWait, upKey, upLabel, type NextUp } from "@/lib/next-up";
 import { initials } from "@/lib/widgets";
 import type { VisitMoney } from "../hooks/use-next-up";
 import type { Appointment } from "../types";
@@ -15,10 +15,11 @@ const OPEN_MS = 5000;
 /**
  * The visit happening now or coming up, floating in the middle of the header.
  * It comes in as a full card, then folds to a small pill that stays on screen.
- * The pill shows a dot and the client's initials. A tap on it opens the card again.
+ * The pill shows the client's initials, with a dot for a visit happening now,
+ * or the minutes left for one coming up. A tap on it opens the card again.
  */
-export function VisitBubble({ up, sums, className }: {
-  up: NextUp<Appointment>; sums: VisitMoney | null; className?: string;
+export function VisitBubble({ up, clock, sums, className }: {
+  up: NextUp<Appointment>; clock: string; sums: VisitMoney | null; className?: string;
 }) {
   const { navigate } = useApp();
   const key = upKey(up);
@@ -48,40 +49,66 @@ export function VisitBubble({ up, sums, className }: {
   const who = apt.client_name?.trim() || "Client";
   const what = apt.service_names
     || (apt.appointment_services ?? []).map((s) => s.service_name).filter(Boolean).join(", ");
+  // Coming up: time to the start. Happening now: time to the end.
+  const left = minutesUntil(clock, now ? apt.end_time : apt.start_time);
+  const wait = shortWait(left);
+  const short = initials(who);
+  const spoken = now ? `${label}: ${who}` : `${label}, ${inWords(left)}: ${who}`;
+  // The folded pill is as wide as its few letters need.
+  const tiny = pillWait(left);
+  const folded = now ? "4.75rem" : `${(1.9 + 0.68 * (tiny.length + short.length)).toFixed(2)}rem`;
 
   return (
     <div className={cn("pointer-events-none flex justify-center px-4", className)}>
       <section
-        aria-label={`${label}: ${who}`} data-open={open ? "" : undefined}
+        aria-label={spoken} data-open={open ? "" : undefined} style={{ "--fold": folded }}
         className="visit-bubble glass-thick pointer-events-auto overflow-hidden rounded-[1.375rem] text-foreground"
       >
         <button
-          ref={pill} type="button" aria-expanded={open} aria-label={`${label}: ${who}`}
-          className="flex h-11 w-full items-center justify-center gap-2 px-4 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          ref={pill} type="button" aria-expanded={open} aria-label={spoken}
+          className={cn("flex h-11 w-full items-center justify-center text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", open || now ? "gap-2 px-4" : "gap-1.5 px-3")}
           onClick={() => { setOpen(!open); setTurn((n) => n + 1); }}
         >
-          <span className={cn("h-2 w-2 shrink-0 rounded-full", now ? "bg-success" : "bg-primary")} aria-hidden="true" />
+          {now || open
+            ? <span className={cn("h-2 w-2 shrink-0 rounded-full", now ? "bg-success" : "bg-primary")} aria-hidden="true" />
+            : <span className="shrink-0 whitespace-nowrap tabular-nums text-primary">{tiny}</span>}
           {open ? (
             <>
               <span className="min-w-0 flex-1 truncate">{label}</span>
               <ChevronUpIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </>
           ) : (
-            <span className="truncate">{initials(who)}</span>
+            <span className="truncate">{short}</span>
           )}
         </button>
 
         <div ref={more} className="visit-bubble-more" {...(open ? {} : { inert: true })}>
           <div className="min-h-0 overflow-hidden">
             <div className="space-y-3 px-4 pb-4">
+              <div className="flex items-end gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-2xl font-medium leading-tight tracking-tight">{who}</p>
+                  <p className="truncate text-sm text-muted-foreground">{what || "Visit"}</p>
+                </div>
+                {(!now || left > 0) && (
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm text-muted-foreground">{now ? "Ends in" : "Starts in"}</p>
+                    <p className={cn("text-2xl font-medium leading-tight tracking-tight tabular-nums", now ? "text-success" : "text-primary")}>{wait}</p>
+                  </div>
+                )}
+              </div>
               <div>
-                <p className="truncate text-2xl font-medium leading-tight tracking-tight">{who}</p>
-                <p className="truncate text-sm text-muted-foreground">
-                  {formatClock(apt.start_time)} to {formatClock(apt.end_time)}{what ? `, ${what}` : ""}
-                </p>
-                {sums && apt.status !== "cancelled" && (sums.due > 0
-                  ? <p className="mt-1 text-sm font-medium text-warning">{sums.paid > 0 ? `${money(sums.due)} still due` : `Not paid, ${money(sums.due)} due`}</p>
-                  : <p className="mt-1 text-sm font-medium text-success">Paid</p>)}
+                {now && (
+                  <div className="mb-1.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <div className="h-full rounded-full bg-success" style={{ width: `${Math.round(progressOf(clock, apt.start_time, apt.end_time) * 100)}%` }} />
+                  </div>
+                )}
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">{formatClock(apt.start_time)} to {formatClock(apt.end_time)}</span>
+                  {sums && apt.status !== "cancelled" && (sums.due > 0
+                    ? <span className="font-medium text-warning">{sums.paid > 0 ? `${money(sums.due)} still due` : `Not paid, ${money(sums.due)} due`}</span>
+                    : <span className="font-medium text-success">Paid</span>)}
+                </div>
               </div>
               <button
                 type="button"

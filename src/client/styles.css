@@ -621,7 +621,7 @@ html.app-locked [role="button"] {
 /* The visit bubble in the middle of the header. It comes in as a full card, then folds to a small pill
    with a dot and the client's initials. The width moves between two set sizes, and the rest of the card opens with a grid row. */
 .visit-bubble {
-  width: 4.75rem;
+  width: var(--fold, 4.75rem);
   animation: bubble-in 420ms var(--ease-drawer) both;
   transition: width 360ms var(--ease-drawer);
 }

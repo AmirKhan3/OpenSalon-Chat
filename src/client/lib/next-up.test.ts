@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clockOf, inWords, isIos, minutesUntil, nextUp, tipFor, upKey, upLabel } from "./next-up.ts";
+import { clockOf, inWords, isIos, minutesUntil, nextUp, pillWait, progressOf, shortWait, tipFor, upKey, upLabel } from "./next-up.ts";
 
 const DAY = "2026-03-03";
 const visit = (id: number, start: string, end: string, status = "booked", date = DAY) => ({
@@ -84,4 +84,30 @@ test("the card opens again for a new visit, or when the visit starts", () => {
   assert.equal(upKey({ kind: "next", appointment: visit }), "4:next");
   assert.notEqual(upKey({ kind: "next", appointment: visit }), upKey({ kind: "now", appointment: visit }));
   assert.notEqual(upKey({ kind: "next", appointment: visit }), upKey({ kind: "next", appointment: { ...visit, id: 5 } }));
+});
+
+test("the small pill counts the wait in a few letters", () => {
+  assert.equal(shortWait(0), "0m");
+  assert.equal(shortWait(5), "5m");
+  assert.equal(shortWait(59), "59m");
+  assert.equal(shortWait(60), "1h");
+  assert.equal(shortWait(130), "2h 10m");
+});
+
+test("the bar shows how far a visit is along", () => {
+  assert.equal(progressOf("10:00", "10:00", "10:30"), 0);
+  assert.equal(progressOf("10:15", "10:00", "10:30"), 0.5);
+  assert.equal(progressOf("10:15:00", "10:00:00", "10:30:00"), 0.5);
+  assert.equal(progressOf("11:00", "10:00", "10:30"), 1);
+  assert.equal(progressOf("09:00", "10:00", "10:30"), 0);
+  assert.equal(progressOf("10:00", "10:00", "10:00"), 0);
+});
+
+test("the folded pill rounds a long wait to whole hours", () => {
+  assert.equal(pillWait(0), "0m");
+  assert.equal(pillWait(25), "25m");
+  assert.equal(pillWait(59), "59m");
+  assert.equal(pillWait(60), "1h");
+  assert.equal(pillWait(130), "2h");
+  assert.equal(pillWait(170), "3h");
 });

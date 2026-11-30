@@ -38,7 +38,7 @@ export function clockOf(moment: Date): string {
   return `${String(moment.getHours()).padStart(2, "0")}:${String(moment.getMinutes()).padStart(2, "0")}`;
 }
 
-/** Whole minutes from the clock to a start time. Never below zero. */
+/** Whole minutes from the clock to a later time, such as a start or an end. Never below zero. */
 export function minutesUntil(clock: string, start: string): number {
   const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
   return Math.max(0, mins(start) - mins(clock));
@@ -51,6 +51,28 @@ export function inWords(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest === 0 ? `in ${hours} hr` : `in ${hours} hr ${rest} min`;
+}
+
+/** The short count for the small pill: "5m", "1h", "2h 10m". */
+export function shortWait(minutes: number): string {
+  if (minutes < 1) return "0m";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+}
+
+/** The count for the folded pill, where room is tight: minutes under an hour, then whole hours ("25m", "2h"). */
+export function pillWait(minutes: number): string {
+  return minutes < 60 ? shortWait(minutes) : `${Math.round(minutes / 60)}h`;
+}
+
+/** How far a visit is along at this clock time, from 0 to 1. */
+export function progressOf(clock: string, start: string, end: string): number {
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const length = mins(end) - mins(start);
+  if (!(length > 0)) return 0;
+  return Math.min(1, Math.max(0, (mins(clock) - mins(start)) / length));
 }
 
 /** The short line for a visit: "Now" or "Soon". The card shows the times. */
