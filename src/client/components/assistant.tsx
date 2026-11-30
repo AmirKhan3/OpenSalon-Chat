@@ -347,6 +347,8 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         <p className="text-sm text-muted-foreground">Your private chat with {name}. Clients never see it.</p>
       </header>
 
+      {/* Phones: the chat blurs more and more as it scrolls up under the name. */}
+      <div className="blur-top z-[5] md:hidden" aria-hidden="true"><i /><i /><i /><i /></div>
       {/* Phones: the name floats over the chat, and the chat scrolls under it. */}
       <div className="glass-head pointer-events-none absolute inset-x-0 top-[var(--page-top,0px)] z-10 flex h-16 items-start justify-between gap-3 px-4 pt-2 md:hidden">
         <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
@@ -371,7 +373,7 @@ function Chat({ target, home, name: listName, waiting, onList, onNew, onChanged,
         )}
       </div>
 
-      <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+10rem+var(--bleed,0rem))] pt-[calc(var(--page-top,0px)+4rem)] md:pb-4 md:pt-4" aria-live="polite">
+      <div ref={list} data-slide className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+10rem+var(--bleed,0rem))] pt-[calc(var(--page-top,0px)+5rem)] md:pb-4 md:pt-4" aria-live="polite">
         <p className="pb-2 text-center text-xs text-muted-foreground md:hidden">Only you see this chat. Clients never do.</p>
 
         {!fresh && !chat && error === null && <BubblesSkeleton className="pt-2" />}

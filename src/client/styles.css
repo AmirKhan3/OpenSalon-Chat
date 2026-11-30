@@ -401,6 +401,34 @@
   }
 }
 
+/* A blur that grows toward the top of the screen: the Tolly chat under its floating title.
+   Four sheets of blur lie on each other. Each one is cut off lower down than the next,
+   so the page is sharp at the bottom edge and fully blurred behind the status bar.
+   The sheets are siblings: a mask on a parent would stop them from seeing the page. */
+@utility blur-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: calc(var(--page-top, 0px) + 5.25rem);
+  pointer-events: none;
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--background) 82%, transparent),
+    color-mix(in srgb, var(--background) 45%, transparent) 55%,
+    transparent);
+  & > i {
+    position: absolute;
+    inset: 0;
+    --cut: linear-gradient(to bottom, black var(--from), transparent var(--to));
+    -webkit-mask-image: var(--cut);
+    mask-image: var(--cut);
+    -webkit-backdrop-filter: blur(var(--by));
+    backdrop-filter: blur(var(--by));
+  }
+  & > i:nth-child(1) { --by: 1.5px; --from: 70%; --to: 100%; }
+  & > i:nth-child(2) { --by: 4px; --from: 48%; --to: 82%; }
+  & > i:nth-child(3) { --by: 9px; --from: 26%; --to: 62%; }
+  & > i:nth-child(4) { --by: 18px; --from: 8%; --to: 44%; }
+}
+
 /* The title row of a page. It stays at the top while the page scrolls under it.
    --page-top is set by the shell: the room the status bar and back link need. */
 @utility page-head {
@@ -446,6 +474,10 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  .blur-top {
+    background-image: linear-gradient(to bottom, var(--background) 70%, transparent);
+  }
+  .blur-top > i { display: none; }
 }
 @media (prefers-contrast: more) {
   .glass,
