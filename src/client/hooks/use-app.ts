@@ -1,11 +1,15 @@
-import { useState, useCallback, useEffect } from "preact/hooks";
+import { useState, useCallback, useEffect, useRef } from "preact/hooks";
 import { api } from "../api";
 import { today } from "../lib/dates";
+import { parseView, viewDays, type CalendarViewKind } from "../lib/calendar-views";
 import type {
   Appointment, Client, Staff, Service, Product, BlockedSlot, Stats, PaginatedState,
   ClientLookup, StaffLookup,
 } from "../types";
 import type { AppContextValue } from "../context";
+
+/** Where the browser remembers the calendar view. */
+const VIEW_KEY = "tolly.calendarView";
 
 export function useAppState(isAgent: boolean, navigate: (to: string) => void): AppContextValue {
   const [stats, setStats] = useState<Stats>({ appointments: 0, clients: 0, staff: 0, services: 0, products: 0, today_appointments: 0, upcoming_appointments: 0, completed_appointments: 0, revenue: 0, low_stock_products: 0 });
@@ -22,6 +26,18 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
   // Calendar
   const todayStr = today();
   const [calendarDate, setCalendarDate] = useState(todayStr);
+  const [calendarView, setView] = useState<CalendarViewKind>(() => {
+    try { return parseView(window.localStorage.getItem(VIEW_KEY)); } catch { return "day"; }
+  });
+  // The loader reads the view from here, so every caller loads the days now on screen.
+  const viewNow = useRef(calendarView);
+  viewNow.current = calendarView;
+  const calendarLoad = useRef(0);
+  const setCalendarView = useCallback((view: CalendarViewKind) => {
+    viewNow.current = view;
+    setView(view);
+    try { window.localStorage.setItem(VIEW_KEY, view); } catch { /* The view still changes; it is just not remembered. */ }
+  }, []);
   const [calendarAppointments, setCalendarAppointments] = useState<Appointment[]>([]);
   const [calendarBlocked, setCalendarBlocked] = useState<BlockedSlot[]>([]);
 
@@ -62,7 +78,11 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
   }, []);
 
   const fetchCalendar = useCallback(async (date: string) => {
-    const data = await api<{ appointments: Appointment[]; blocked_slots: BlockedSlot[] }>("GET", `/api/calendar?start=${date}&end=${date}`);
+    const days = viewDays(viewNow.current, date);
+    const load = ++calendarLoad.current;
+    const data = await api<{ appointments: Appointment[]; blocked_slots: BlockedSlot[] }>("GET", `/api/calendar?start=${days[0]}&end=${days[days.length - 1]}`);
+    // A slower, older answer must not replace a newer one.
+    if (load !== calendarLoad.current) return;
     setCalendarAppointments(data.appointments);
     setCalendarBlocked(data.blocked_slots);
   }, []);
@@ -132,7 +152,7 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
 
   useEffect(() => {
     fetchCalendar(calendarDate).catch((err) => setError((err as Error).message));
-  }, [calendarDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [calendarDate, calendarView]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     fetchClients(clientsPag, clientsSearch).catch((err) => setError((err as Error).message));
@@ -209,8 +229,36 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     await fetchCalendar(calendarDate);
   }, [calendarDate, fetchCalendar]);
 
+  const updateBlockedSlot = useCallback(async (id: number, data: { staff_id?: number; blocked_date?: string; start_time?: string; end_time?: string; allow_conflict?: boolean }) => {
+    await api("PUT", `/api/blocked-slots/${id}`, data);
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
   const deleteBlockedSlot = useCallback(async (id: number) => {
     await api("DELETE", `/api/blocked-slots/${id}`);
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
+  // Repeating blocks (lunch every day). The calendar shows them, so it loads again.
+  const addBlockRule = useCallback(async (data: { staff_id: number; weekdays: number[]; start_time: string; end_time: string; reason?: string }) => {
+    const made = await api<{ bookings: { date: string; start_time: string; end_time: string; client: string }[] }>("POST", "/api/block-rules", data);
+    await fetchCalendar(calendarDate);
+    return made;
+  }, [calendarDate, fetchCalendar]);
+
+  const deleteBlockRule = useCallback(async (id: number) => {
+    await api("DELETE", `/api/block-rules/${id}`);
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
+  const skipBlockRuleDate = useCallback(async (id: number, date: string) => {
+    await api("POST", `/api/block-rules/${id}/skip`, { date });
+    await fetchCalendar(calendarDate);
+  }, [calendarDate, fetchCalendar]);
+
+  // One day of a repeating block gets a new time. The server checks first, so a refusal changes nothing.
+  const moveBlockRuleDay = useCallback(async (id: number, data: { date: string; blocked_date: string; start_time: string; end_time: string; staff_id?: number; allow_conflict?: boolean }) => {
+    await api("POST", `/api/block-rules/${id}/move-day`, data);
     await fetchCalendar(calendarDate);
   }, [calendarDate, fetchCalendar]);
 
@@ -222,6 +270,14 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     await api("POST", "/api/clients", data);
     await fetchClients(clientsPag, clientsSearch);
     await Promise.all([fetchStats(), fetchLookups()]);
+  }, [clientsPag, clientsSearch, fetchClients, fetchStats, fetchLookups]);
+
+  /** Adds a customer and gives the new record back. The booking form uses it for a first-time customer. */
+  const createClient = useCallback(async (data: { name: string; phone?: string }) => {
+    const res = await api<{ client: Client }>("POST", "/api/clients", data);
+    // The customer exists now. A failed refresh must not hide that from the caller.
+    await Promise.all([fetchClients(clientsPag, clientsSearch), fetchStats(), fetchLookups()]).catch(() => {});
+    return res.client;
   }, [clientsPag, clientsSearch, fetchClients, fetchStats, fetchLookups]);
 
   const updateClient = useCallback(async (id: number, data: Partial<Client>) => {
@@ -319,10 +375,10 @@ export function useAppState(isAgent: boolean, navigate: (to: string) => void): A
     appointmentsStatusFilter, setAppointmentsStatusFilter,
     addAppointment, updateAppointment, deleteAppointment,
     selectedAppointment, selectAppointment, addAppointmentNote, deleteAppointmentNote,
-    calendarAppointments, calendarBlocked, calendarDate, setCalendarDate,
-    addBlockedSlot, deleteBlockedSlot,
+    calendarAppointments, calendarBlocked, calendarDate, setCalendarDate, calendarView, setCalendarView,
+    addBlockedSlot, updateBlockedSlot, deleteBlockedSlot, addBlockRule, deleteBlockRule, skipBlockRuleDate, moveBlockRuleDay,
     clients, clientsPag, setClientsPage, clientsSearch, setClientsSearch,
-    addClient, updateClient, deleteClient,
+    addClient, createClient, updateClient, deleteClient,
     selectedClient, selectedClientAppointments, selectClient,
     staffMembers, addStaff, updateStaff, deleteStaff,
     services, addService, updateService, deleteService,

@@ -1,6 +1,47 @@
 @import "tailwindcss";
+@import "konsta/react/theme.css";
+/* Allo by Josh Puckett: a rounded typeface that began from Inter. The files
+   ship with the app (SIL Open Font License 1.1), so no font host is needed. */
+@import "allo-font/allo.css";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark colors: <html data-theme="dark">. lib/theme.ts sets it from the choice
+   in Settings (Auto, Light or Dark). Auto follows the device. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Colors
+   The palette comes from barbershop photos: charcoal and black-and-white
+   prints, clipper steel, bone towels and old paper, brass fittings,
+   bottle-green walls, and the red and blue of the barber pole.
+
+   Use the semantic names in components (bg-primary, text-success,
+   bg-warning-soft and so on). Do not write hex codes or Tailwind color
+   names such as amber-500 in components. Colors that are saved as data
+   (staff and service swatches) are in src/client/lib/palette.ts.
+
+   Konsta UI takes its main color from --color-brand-primary. Keep it the
+   same as --primary below. */
+@theme static {
+  /* Motion. One set of curves for the whole app.
+     ease-out: things that come in, go out, or answer a press. ease-in-out: things that move while on screen.
+     ease-drawer: sheets and the chat list, like a drawer on a phone. Nothing starts slow and ends fast: that feels late. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --color-brand-primary: #3a4a5c;
+  --shadow-soft: 0 1px 2px var(--cast-faint), 0 8px 24px var(--cast-soft);
+  --shadow-float: 0 2px 6px var(--cast-soft), 0 12px 32px var(--cast-float);
+  --shadow-chip: 0 1px 3px var(--cast-chip);
+  --shadow-action: 0 6px 20px var(--cast-action);
+  /* Liquid glass. A thin bright rim on top, a faint dark rim below, and a
+     wide soft shadow, so the piece reads as a clear slab floating over the
+     page. Pressed glass loses most of its lift. */
+  --shadow-glass: 0 1px 2px var(--glass-cast-near), 0 12px 32px -8px var(--glass-cast);
+  --inset-shadow-glass: inset 0 1px 0 var(--glass-glint), inset 0 -1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-edge);
+  --shadow-glass-btn: 0 1px 2px var(--glass-cast-near), 0 6px 16px -6px var(--glass-cast);
+  --shadow-glass-pressed: 0 1px 2px var(--glass-cast-near);
+  --shadow-glass-tint: 0 1px 2px var(--glass-cast-near), 0 10px 22px -8px var(--glass-tint-cast);
+  --inset-shadow-glass-tint: inset 0 1px 0 var(--glass-tint-glint), inset 0 -1px 0 var(--glass-tint-rim), inset 0 0 0 1px var(--glass-tint-edge);
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -19,6 +60,25 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-primary-strong: var(--primary-strong);
+  --color-bubble: var(--bubble);
+  --color-wash: var(--wash);
+  --color-hairline: var(--hairline);
+  --color-overlay: var(--overlay);
+  --color-press: var(--press);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-border: var(--warning-border);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -42,39 +102,713 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.45 0.18 277);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.965 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.965 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.965 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.45 0.18 277);
-  --radius: 0.625rem;
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.45 0.18 277);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.965 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.45 0.18 277);
+  color-scheme: light;
+  /* Surfaces: bone page, white cards, towel-tan wash at the bottom. */
+  --background: #fbf8f3;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --wash: #efe4d3;
+  --muted: #f2ece3;
+  --secondary: #f2ece3;
+  --accent: #f2ece3;
+  --bubble: #f1dfca;
+
+  /* Text: charcoal ink, warm grey for help text. */
+  --foreground: #1d1916;
+  --card-foreground: #1d1916;
+  --popover-foreground: #1d1916;
+  --secondary-foreground: #1d1916;
+  --accent-foreground: #1d1916;
+  --muted-foreground: #665a4e;
+
+  /* Liquid glass: the layer of controls that floats over the page (tab bar,
+     sidebar, menus, pop-ups, buttons). Never use it for content such as
+     cards and lists. Use the glass classes, not these one by one. */
+  --glass-fill: rgba(255, 255, 255, 0.56); /* bars and floating chips */
+  --glass-fill-thick: rgba(255, 255, 255, 0.8); /* menus and pop-ups: lots of text */
+  --glass-fill-btn: rgba(255, 255, 255, 0.46);
+  --glass-fill-solid: #ffffff; /* when the device cannot blur, or the person asks for less see-through */
+  --glass-blur: 18px;
+  --glass-saturate: 180%;
+  --glass-glint: rgba(255, 255, 255, 0.9);
+  --glass-edge: rgba(255, 255, 255, 0.35);
+  --glass-rim: rgba(34, 38, 44, 0.08);
+  --glass-outline: rgba(34, 38, 44, 0.1);
+  --glass-cast: rgba(34, 38, 44, 0.28);
+  --glass-cast-near: rgba(34, 38, 44, 0.08);
+  --glass-glare: rgba(255, 255, 255, 0.5);
+  /* Tinted glass: the one main action on a screen. Steel shows through. */
+  --glass-tint: rgba(58, 74, 92, 0.72);
+  --glass-tint-solid: var(--primary);
+  --glass-tint-foreground: #ffffff;
+  --glass-tint-glint: rgba(255, 255, 255, 0.45);
+  --glass-tint-edge: rgba(255, 255, 255, 0.12);
+  --glass-tint-rim: rgba(13, 14, 16, 0.25);
+  --glass-tint-glare: rgba(255, 255, 255, 0.24);
+  --glass-tint-cast: rgba(40, 52, 63, 0.55);
+
+  /* Type: how round the letters are. 0 is sharp, 100 is fully round. */
+  --type-roundness: 100;
+
+  /* Accent: blued steel, like clipper blades. Links, selected things and small marks. */
+  --primary: #3a4a5c;
+  --primary-strong: #28343f;
+  --primary-foreground: #ffffff;
+  --ring: #3a4a5c;
+
+  /* Lines. */
+  --border: #e7dfd3;
+  --input: #ddd2c2;
+  --hairline: rgba(48, 33, 20, 0.06);
+  --overlay: rgba(20, 15, 11, 0.7);
+  --press: rgba(48, 33, 20, 0.1);
+
+  /* Shadows under cards and floating things. */
+  --cast-faint: rgba(48, 33, 20, 0.04);
+  --cast-soft: rgba(48, 33, 20, 0.07);
+  --cast-float: rgba(48, 33, 20, 0.13);
+  --cast-chip: rgba(48, 33, 20, 0.1);
+  --cast-action: rgba(40, 52, 63, 0.35);
+
+  /* Status. Each has a strong color, a soft fill, and text for the soft fill. */
+  /* A QR code is always dark on white, in light and dark mode, so cameras can read it. */
+  --qr-paper: #ffffff;
+  --qr-ink: #111111;
+  --success: #1e6650; /* bottle green: active, paid, online */
+  --success-soft: #dfeee7;
+  --success-foreground: #174f3e;
+  --warning: #8a5a00; /* brass: notices, low stock, staff-only notes */
+  --warning-soft: #f8ecd0;
+  --warning-border: #dcc27e;
+  --warning-foreground: #6b4500;
+  --danger: #b3261e; /* barber-pole red: cancelled, delete, needs you */
+  --danger-soft: #fae4e1;
+  --danger-foreground: #8c1d17;
+  --info: #23508f; /* barber-pole blue: neutral facts */
+  --info-soft: #e2eaf5;
+  --info-foreground: #1b3f72;
+  --destructive: var(--danger);
+  --destructive-foreground: #ffffff;
+
+  --radius: 1rem;
+  --chart-1: #3a4a5c;
+  --chart-2: #1e6650;
+  --chart-3: #23508f;
+  --chart-4: #c4912f;
+  --chart-5: #b3261e;
+  --sidebar: #f6f1e9;
+  --sidebar-foreground: #1d1916;
+  --sidebar-primary: #3a4a5c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ece3d6;
+  --sidebar-accent-foreground: #1d1916;
+  --sidebar-border: #e7dfd3;
+  --sidebar-ring: #3a4a5c;
+}
+
+/* Dark: the shop after closing. Charcoal walls, the same steel, brass and
+   pole colors, made lighter so they read on a dark page. On when
+   <html> has data-theme="dark". */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-brand-primary: #a9bccf;
+
+  --background: #171411;
+  --card: #211d19;
+  --popover: #26221e;
+  --wash: #0f0d0b;
+  --muted: #2b2621;
+  --secondary: #2b2621;
+  --accent: #302a25;
+  --bubble: #33414f;
+
+  --foreground: #f3ede4;
+  --card-foreground: #f3ede4;
+  --popover-foreground: #f3ede4;
+  --secondary-foreground: #f3ede4;
+  --accent-foreground: #f3ede4;
+  --muted-foreground: #b5a999;
+
+  --glass-fill: rgba(48, 43, 38, 0.6);
+  --glass-fill-thick: rgba(40, 36, 32, 0.86);
+  --glass-fill-btn: rgba(66, 60, 54, 0.5);
+  --glass-fill-solid: #26221e;
+  --glass-glint: rgba(255, 255, 255, 0.16);
+  --glass-edge: rgba(255, 255, 255, 0.05);
+  --glass-rim: rgba(0, 0, 0, 0.3);
+  --glass-outline: rgba(255, 255, 255, 0.08);
+  --glass-cast: rgba(0, 0, 0, 0.55);
+  --glass-cast-near: rgba(0, 0, 0, 0.3);
+  --glass-glare: rgba(255, 255, 255, 0.08);
+  --glass-tint: rgba(169, 188, 207, 0.66);
+  --glass-tint-foreground: #14181d;
+  --glass-tint-glint: rgba(255, 255, 255, 0.55);
+  --glass-tint-edge: rgba(255, 255, 255, 0.16);
+  --glass-tint-rim: rgba(13, 14, 16, 0.25);
+  --glass-tint-glare: rgba(255, 255, 255, 0.2);
+  --glass-tint-cast: rgba(0, 0, 0, 0.5);
+
+  --primary: #a9bccf;
+  --primary-strong: #8ea3b9;
+  --primary-foreground: #14181d;
+  --ring: #a9bccf;
+
+  --border: #37312b;
+  --input: #473f37;
+  --hairline: rgba(255, 255, 255, 0.07);
+  --overlay: rgba(0, 0, 0, 0.7);
+  --press: rgba(255, 255, 255, 0.1);
+
+  --cast-faint: rgba(0, 0, 0, 0.2);
+  --cast-soft: rgba(0, 0, 0, 0.28);
+  --cast-float: rgba(0, 0, 0, 0.45);
+  --cast-chip: rgba(0, 0, 0, 0.4);
+  --cast-action: rgba(0, 0, 0, 0.45);
+
+  --success: #62c2a0;
+  --success-soft: #17362c;
+  --success-foreground: #a3dfc8;
+  --warning: #e0b455;
+  --warning-soft: #3a2e12;
+  --warning-border: #6e5820;
+  --warning-foreground: #f0d490;
+  --danger: #f07a70;
+  --danger-soft: #43201d;
+  --danger-foreground: #f8b6af;
+  --info: #82abe8;
+  --info-soft: #1b2a43;
+  --info-foreground: #b8cff3;
+  --destructive-foreground: #230d0b;
+
+  --chart-1: #a9bccf;
+  --chart-2: #62c2a0;
+  --chart-3: #82abe8;
+  --chart-4: #d9a94a;
+  --chart-5: #f07a70;
+  --sidebar: #1c1815;
+  --sidebar-foreground: #f3ede4;
+  --sidebar-primary: #a9bccf;
+  --sidebar-primary-foreground: #14181d;
+  --sidebar-accent: #2e2823;
+  --sidebar-accent-foreground: #f3ede4;
+  --sidebar-border: #37312b;
+  --sidebar-ring: #a9bccf;
+}
+
+/* Liquid glass, after Apple's material of the same name. Built with a
+   background blur, so it works in every current browser. Each class sets
+   --glass-bg (see-through) and --glass-bg-solid (the fallback). */
+
+/* Bars and floating chips: the tab bar, the sidebar, the chat box. */
+@utility glass {
+  --glass-bg: var(--glass-fill);
+  --glass-bg-solid: var(--glass-fill-solid);
+  @apply shadow-glass inset-shadow-glass;
+  border: 1px solid var(--glass-outline);
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(180deg, var(--glass-glare) 0%, transparent 45%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+/* Menus and pop-ups. Less see-through, because they hold a lot of text. */
+@utility glass-thick {
+  --glass-bg: var(--glass-fill-thick);
+  --glass-bg-solid: var(--glass-fill-solid);
+  @apply shadow-glass inset-shadow-glass;
+  border: 1px solid var(--glass-outline);
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+/* A button: a clear glass pill. It dips a little when pressed. */
+@utility glass-btn {
+  --glass-bg: var(--glass-fill-btn);
+  --glass-bg-solid: var(--glass-fill-solid);
+  @apply text-foreground shadow-glass-btn inset-shadow-glass active:shadow-glass-pressed;
+  border: 1px solid var(--glass-outline);
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(180deg, var(--glass-glare) 0%, transparent 50%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  transition: box-shadow 160ms var(--ease-out), filter 160ms var(--ease-out), transform 160ms var(--ease-out);
+  /* Only a mouse hovers. On a phone a hover sticks after the tap. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      filter: brightness(1.03);
+    }
+  }
+  &:active {
+    transform: scale(0.97);
+    filter: brightness(0.96);
+  }
+}
+
+/* The main action on a screen: glass tinted with the accent color. */
+@utility glass-tint {
+  --glass-bg: var(--glass-tint);
+  --glass-bg-solid: var(--glass-tint-solid);
+  @apply shadow-glass-tint inset-shadow-glass-tint active:shadow-glass-pressed;
+  color: var(--glass-tint-foreground);
+  border: 1px solid transparent;
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(180deg, var(--glass-tint-glare) 0%, transparent 55%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  transition: box-shadow 160ms var(--ease-out), filter 160ms var(--ease-out), transform 160ms var(--ease-out);
+  /* Only a mouse hovers. On a phone a hover sticks after the tap. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      filter: brightness(1.08);
+    }
+  }
+  &:active {
+    transform: scale(0.97);
+    filter: brightness(0.94);
+  }
+}
+
+/* Headers. They are clear: the page shows through as it scrolls under the title.
+   Only the buttons and pills in a header are glass. */
+@utility glass-head {
+  isolation: isolate;
+}
+
+/* A row of glass with no fade: the day names above the calendar grid. */
+@utility glass-row {
+  background-color: color-mix(in srgb, var(--background) 62%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+/* A header that is one sheet of glass: the calendar's month row and week strip.
+   The page blurs as it scrolls under it. The sheet also covers the status bar above.
+   It is drawn behind the header, so the menus in the header keep their own blur. */
+@utility glass-bar {
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--page-top, 0px) + var(--bleed, 0rem)) * -1) 0 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: color-mix(in srgb, var(--background) 62%, transparent);
+    background-image: linear-gradient(to bottom, var(--glass-glare), transparent 55%);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    box-shadow: inset 0 -1px 0 var(--glass-rim), 0 1px 0 var(--glass-outline), 0 8px 20px -14px var(--glass-cast);
+  }
+}
+
+/* A row of a form sheet: the name on the left, its control on the right in a soft pill.
+   Used on the booking page, so every fact and every choice lines up in two columns. */
+@utility field-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  & > :first-child {
+    /* A page with longer labels sets --field-label. */
+    width: var(--field-label, 4.5rem);
+    flex-shrink: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  & > :last-child {
+    min-width: 0;
+    flex: 1;
+  }
+}
+
+/* The soft pill a control sits in: no border, a quiet fill, and room for a thumb. */
+@utility field-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 0.875rem;
+  background-color: var(--muted);
+  padding: 0 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  color: var(--foreground);
+}
+
+/* The app's name as a logo: Telma Regular. Used on Home and in the side menu only. */
+@utility font-logo {
+  font-family: "Telma", "Allo", system-ui, sans-serif;
+  font-weight: 400;
+  font-variation-settings: normal;
+  letter-spacing: 0;
+}
+
+/* A blur that grows toward the top of the screen: the Tolly chat under its floating title.
+   Four sheets of blur lie on each other. Each one is cut off lower down than the next,
+   so the page is sharp at the bottom edge and fully blurred behind the status bar.
+   The sheets are siblings: a mask on a parent would stop them from seeing the page. */
+@utility blur-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: calc(var(--page-top, 0px) + 5.25rem);
+  pointer-events: none;
+  background-image: linear-gradient(to bottom,
+    color-mix(in srgb, var(--background) 82%, transparent),
+    color-mix(in srgb, var(--background) 45%, transparent) 55%,
+    transparent);
+  & > i {
+    position: absolute;
+    inset: 0;
+    --cut: linear-gradient(to bottom, black var(--from), transparent var(--to));
+    -webkit-mask-image: var(--cut);
+    mask-image: var(--cut);
+    -webkit-backdrop-filter: blur(var(--by));
+    backdrop-filter: blur(var(--by));
+  }
+  & > i:nth-child(1) { --by: 1.5px; --from: 70%; --to: 100%; }
+  & > i:nth-child(2) { --by: 4px; --from: 48%; --to: 82%; }
+  & > i:nth-child(3) { --by: 9px; --from: 26%; --to: 62%; }
+  & > i:nth-child(4) { --by: 18px; --from: 8%; --to: 44%; }
+}
+
+/* The title row of a page. It stays at the top while the page scrolls under it.
+   --page-top is set by the shell: the room the status bar and back link need. */
+@utility page-head {
+  position: sticky;
+  top: var(--page-top, 0px);
+  z-index: 20;
+  --head-up: calc(var(--page-top, 0px) + 1.5rem);
+  --head-bleed: 1rem;
+}
+@media print {
+  .page-head { position: static; }
+}
+
+/* No see-through glass when the browser cannot blur, or when the person
+   has asked their device for less transparency or more contrast. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-thick,
+  .glass-btn,
+  .glass-tint {
+    background-color: var(--glass-bg-solid);
+  }
+  .glass-row,
+  .glass-bar::before {
+    background-image: none;
+    background-color: var(--background);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass,
+  .glass-thick,
+  .glass-btn,
+  .glass-tint {
+    background-color: var(--glass-bg-solid);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass-row,
+  .glass-bar::before {
+    background-image: none;
+    background-color: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .blur-top {
+    background-image: linear-gradient(to bottom, var(--background) 70%, transparent);
+  }
+  .blur-top > i { display: none; }
+}
+@media (prefers-contrast: more) {
+  .glass,
+  .glass-thick,
+  .glass-btn {
+    border-color: var(--foreground);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Less motion, not none: the press still dims, it just does not shrink. */
+  .glass-btn,
+  .glass-tint {
+    transition: box-shadow 160ms var(--ease-out), filter 160ms var(--ease-out);
+  }
+  .glass-btn:active,
+  .glass-tint:active {
+    transform: none;
+  }
+}
+
+/* The staff app fills the screen and scrolls inside itself, so the page behind it must not move or bounce.
+   The client booking page does not use this: it scrolls like a normal page. */
+html.app-locked:not(.page-scrolls),
+html.app-locked:not(.page-scrolls) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+/* Phones: the app runs this far past the top and bottom edge of the screen.
+   iPhone Safari draws the page behind the status bar and behind its own bar, so pages scroll through there. */
+@media (max-width: 767.98px) {
+  html.app-locked:not(.page-scrolls) { --bleed: 8rem; }
+}
+@media print {
+  html.app-locked, html.app-locked:not(.page-scrolls) { --bleed: 0rem; }
+}
+/* A phone waits after each tap to see if a second tap follows (double-tap to zoom), and two quick taps zoom the page.
+   The app has nothing to zoom, so turn that off. Taps answer at once. Scrolling and pinching still work. */
+html.app-locked,
+html.app-locked body,
+html.app-locked button,
+html.app-locked a,
+html.app-locked [role="button"] {
+  touch-action: manipulation;
+}
+/* Paper: every page prints in full. These must outweigh the lock above. */
+@media print {
+  html.app-locked,
+  html.app-locked body,
+  html.app-locked:not(.page-scrolls),
+  html.app-locked:not(.page-scrolls) body {
+    overflow: visible;
+  }
+}
+
+/* Sheets. Every pop-up form is a sheet, not a boxed modal.
+   Phones: it slides up from the bottom edge and keeps the screen behind in view.
+   Wide screens: a centered sheet that rises into place. */
+.sheet {
+  --sheet-from: 1.5rem;
+  animation: sheet-in 320ms var(--ease-drawer);
+}
+.sheet[data-state="closed"] {
+  animation: sheet-out 200ms var(--ease-out) forwards;
+}
+.sheet-backdrop {
+  animation: sheet-fade-in 240ms var(--ease-out);
+}
+.sheet-backdrop[data-state="closed"] {
+  animation: sheet-fade-out 200ms var(--ease-out) forwards;
+}
+.sheet-grabber {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .sheet {
+    --sheet-from: 100%;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    translate: none;
+    border-radius: 1.75rem 1.75rem 0 0;
+    border-bottom-width: 0;
+    padding-top: 1.75rem;
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+  .sheet-grabber {
+    display: block;
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.3rem;
+    translate: -50% 0;
+    border-radius: 9999px;
+    background-color: var(--muted-foreground);
+    opacity: 0.35;
+  }
+}
+/* Form pages. A form for adding or changing one thing.
+   Phones: its own full page. A back button sits at the top, the fields scroll, the buttons stay at the bottom.
+   Wide screens: a normal centered sheet. */
+.page-sheet-back {
+  display: none;
+}
+.page-sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+@media (max-width: 767.98px) {
+  .sheet.page-sheet {
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    background-color: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    animation: page-in 320ms var(--ease-drawer);
+  }
+  .sheet.page-sheet[data-state="closed"] {
+    animation: page-out 200ms var(--ease-out) forwards;
+  }
+  .page-sheet > .sheet-grabber,
+  .page-sheet > .sheet-close {
+    display: none;
+  }
+  /* The title floats over the fields as glass. The fields start behind it. */
+  .page-sheet-head {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: calc(4.25rem + env(safe-area-inset-top));
+    margin-bottom: calc(-4.25rem - env(safe-area-inset-top));
+    padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
+  }
+  .page-sheet-back {
+    display: flex;
+  }
+  .page-sheet-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(4.75rem + env(safe-area-inset-top)) 1rem 1.5rem;
+  }
+  .page-sheet-foot {
+    flex-direction: column-reverse;
+    flex-wrap: nowrap;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--hairline);
+  }
+  .page-sheet-foot > * {
+    min-height: 2.75rem;
+  }
+
+  /* The booking form is a full page too. */
+  .sheet-page {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    /* The popup centers itself with a shift of half its size. A full page must not shift.
+       No "transform: none" next to this: the build then drops "translate" and the page lands half off the screen. */
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    translate: none;
+    border-radius: 0;
+    animation: page-in 320ms var(--ease-drawer);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-page { transition: none; }
+}
+
+/* A page comes in from the right, like the next screen in a phone app. */
+@keyframes page-in {
+  from { transform: translateX(100%); }
+}
+@keyframes page-out {
+  to { transform: translateX(100%); }
+}
+/* The visit bubble in the middle of the header. It comes in as a full card, then folds to a small pill
+   with a dot and the client's initials. The width moves between two set sizes, and the rest of the card opens with a grid row. */
+.visit-bubble {
+  width: var(--fold, 4.75rem);
+  animation: bubble-in 420ms var(--ease-drawer) both;
+  transition: width 360ms var(--ease-drawer);
+}
+.visit-bubble[data-open] { width: min(24rem, 100%); }
+.visit-bubble-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 360ms var(--ease-drawer), opacity 220ms var(--ease-out);
+}
+.visit-bubble[data-open] .visit-bubble-more { grid-template-rows: 1fr; opacity: 1; }
+@keyframes bubble-in {
+  from { opacity: 0; transform: translateY(-0.75rem) scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visit-bubble { animation: sheet-fade-in 200ms var(--ease-out) both; transition: none; }
+  .visit-bubble-more { transition: opacity 150ms var(--ease-out); }
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(var(--sheet-from)); opacity: 0.6; }
+}
+@keyframes sheet-out {
+  to { transform: translateY(var(--sheet-from)); opacity: 0; }
+}
+@keyframes sheet-fade-in {
+  from { opacity: 0; }
+}
+@keyframes sheet-fade-out {
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet.page-sheet,
+  .sheet-page,
+  .sheet-backdrop {
+    animation: sheet-fade-in 200ms var(--ease-out);
+  }
+  /* Less motion, not none: sheets and pages fade in place and do not slide. */
+  .sheet[data-state="closed"],
+  .sheet.page-sheet[data-state="closed"],
+  .sheet-backdrop[data-state="closed"] {
+    animation: sheet-fade-out 150ms var(--ease-out) forwards;
+  }
+}
+
+/* Loading shapes. A grey bone stands where text, a picture or a card will be, so the page keeps its shape
+   while the data comes. The tint sits on top of any surface, light or dark. */
+.bone {
+  display: block;
+  background: var(--press);
+  animation: bone-pulse 1100ms var(--ease-in-out) infinite alternate;
+}
+
+/* In a layer below the utilities, so a shape can still ask for its own corners (a round picture, a pill). */
+@layer components {
+  .bone {
+    border-radius: 0.5rem;
+  }
+}
+/* The whole set waits a moment before it shows. A fast load never flashes grey. */
+.bones {
+  animation: sheet-fade-in 220ms var(--ease-out) 90ms both;
+}
+@keyframes bone-pulse {
+  to { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bone { animation: none; }
+}
+
+/* Menus, pickers and tooltips. They grow a little out of the button that opened them. */
+.pop {
+  animation: pop-in 150ms var(--ease-out);
+}
+.pop[data-state="closed"] {
+  animation: pop-out 100ms var(--ease-out) forwards;
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.96); }
+}
+@keyframes pop-out {
+  to { opacity: 0; transform: scale(0.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop { animation: sheet-fade-in 150ms var(--ease-out); }
+  .pop[data-state="closed"] { animation: sheet-fade-out 100ms var(--ease-out) forwards; }
 }
 
 @layer base {
@@ -83,6 +817,95 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-family: "Allo", system-ui, -apple-system, sans-serif;
+    font-variation-settings: "ROND" var(--type-roundness);
+    -webkit-font-smoothing: antialiased;
   }
+  /* The page is bone at the top and fades to a warm tan at the bottom.
+     A fixed layer, because iPhone Safari does not keep a fixed background. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: calc(var(--bleed, 0rem) * -1) 0;
+    z-index: -1;
+    background: linear-gradient(180deg, var(--background) 0%, var(--background) 38%, var(--wash) 100%);
+    pointer-events: none;
+  }
+  @media print {
+    body::before {
+      display: none;
+    }
+  }
+}
+
+/* iPhone: Safari zooms the page when a focused field has text smaller than
+   16px. Not in a layer, so it wins over the utility classes. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Three dots that rise in turn while the assistant works. */
+.typing-dots i {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 9999px;
+  background: var(--muted-foreground);
+  opacity: 0.45;
+  animation: typing-dot 1.2s ease-in-out infinite;
+}
+.typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-0.2rem); opacity: 1; }
+}
+@keyframes typing-fade {
+  0%, 60%, 100% { opacity: 0.45; }
+  30% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Less motion, not none: the dots still take turns, they just do not jump. */
+  .typing-dots i { animation-name: typing-fade; }
+}
+
+/* The hints in the assistant's box. Each letter slides up on its own, a little after the one before. */
+.hint-letter {
+  display: inline-block;
+  white-space: pre;
+}
+.hint-in .hint-letter {
+  animation: hint-in 420ms var(--ease-out) both;
+}
+.hint-out .hint-letter {
+  animation: hint-out 300ms var(--ease-out) both;
+}
+@keyframes hint-in {
+  from { opacity: 0; transform: translateY(0.7em); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hint-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-0.7em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hint-in .hint-letter { animation: none; }
+  .hint-out { display: none; }
+}
+
+/* The calendar's days, and the weeks and months of its header, slide in from the side they came from. */
+[data-slide="next"] { animation: slide-next 280ms var(--ease-drawer); }
+[data-slide="prev"] { animation: slide-prev 280ms var(--ease-drawer); }
+@keyframes slide-next {
+  from { transform: translateX(28%); opacity: 0; }
+}
+@keyframes slide-prev {
+  from { transform: translateX(-28%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slide="next"],
+  [data-slide="prev"] { animation: sheet-fade-in 150ms var(--ease-out); }
 }

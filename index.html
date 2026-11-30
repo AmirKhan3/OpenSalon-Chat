@@ -2,14 +2,33 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Salon Manager</title>
-  <meta name="description" content="Open-source salon and spa booking, staff scheduling, and business management">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Tolly</title>
+  <meta name="description" content="Tolly: bookings, texts, payments and reports for your barbershop">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbf8f3">
+  <!-- Telma Regular, for the name on Home and in the side menu. -->
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=telma@400&display=swap">
+  <!-- Set light or dark before the first paint, so the page never flashes. Same rules as src/client/lib/theme.ts. -->
+  <script>
+    (function () {
+      var choice = null;
+      try { choice = localStorage.getItem("tolly.theme"); } catch (e) {}
+      var dark = choice === "dark";
+      if (choice !== "dark" && choice !== "light") {
+        try { dark = matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) {}
+      }
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      var bar = document.querySelector('meta[name="theme-color"]');
+      if (bar) bar.setAttribute("content", dark ? "#171411" : "#fbf8f3");
+      var scheme = document.querySelector('meta[name="color-scheme"]');
+      if (scheme) scheme.setAttribute("content", dark ? "dark" : "light");
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Salon">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta name="apple-mobile-web-app-title" content="Tolly">
 </head>
 <body>
   <div id="app"></div>
