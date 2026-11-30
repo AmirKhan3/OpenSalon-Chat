@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, hasPageHead, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -202,4 +202,11 @@ test("the pill behind the chosen tab is one tab wide and moves a whole number of
     "calc(2 * (100% + 0.25rem))",
     "calc(3 * (100% + 0.25rem))",
   ]);
+});
+
+test("every page with a title row gets the blur at the top, and the three with their own top do not", () => {
+  for (const view of ["calendar", "assistant", "inbox"] as const) assert.equal(hasPageHead(view), false);
+  for (const view of ["dashboard", "automations", "appointments", "clients", "staff", "services", "products", "reports", "settings", "profile"] as const) {
+    assert.equal(hasPageHead(view), true);
+  }
 });

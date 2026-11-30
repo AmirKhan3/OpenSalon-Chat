@@ -219,3 +219,11 @@ export function swipeEnd(at: number, width: number, speed: number): boolean {
   if (speed < -0.4) return false;
   return at > width / 2;
 }
+
+/**
+ * Pages whose title row stays at the top while the page scrolls under it.
+ * The calendar, the Tolly chat and the inbox draw their own top, so they are not here.
+ */
+export function hasPageHead(view: View): boolean {
+  return view !== "calendar" && view !== "assistant" && view !== "inbox";
+}
