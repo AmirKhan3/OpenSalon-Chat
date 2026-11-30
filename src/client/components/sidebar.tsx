@@ -47,7 +47,7 @@ function SidebarContent({ currentView, onNavigate, onLogout }: { currentView: Vi
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <ScissorsIcon className="h-4 w-4" />
         </div>
-        <span className="text-base font-semibold text-sidebar-foreground">Tolly</span>
+        <span className="font-logo text-xl text-sidebar-foreground">Tolly</span>
       </div>
       <Separator />
       <nav aria-label="Main navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-3">
