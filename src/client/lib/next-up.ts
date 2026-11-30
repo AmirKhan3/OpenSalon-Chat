@@ -44,6 +44,18 @@ export function minutesUntil(clock: string, start: string): number {
   return Math.max(0, mins(start) - mins(clock));
 }
 
+/** Minutes a visit has run past its end time. Never below 0. */
+export function minutesPast(clock: string, end: string): number {
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return Math.max(0, mins(clock) - mins(end));
+}
+
+/** What a screen reader hears for a visit happening now. */
+export function nowWords(left: number, over: number): string {
+  if (over > 0) return `over by ${inWords(over).slice(3)}`;
+  return left > 0 ? `ends ${inWords(left)}` : "";
+}
+
 /** "in 5 min", "in 1 hr", "in 2 hr 10 min". */
 export function inWords(minutes: number): string {
   if (minutes < 1) return "now";

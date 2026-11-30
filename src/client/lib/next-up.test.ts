@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clockOf, inWords, isIos, minutesUntil, nextUp, pillWait, progressOf, shortWait, tipFor, upKey, upLabel } from "./next-up.ts";
+import { clockOf, inWords, isIos, minutesPast, minutesUntil, nextUp, nowWords, pillWait, progressOf, shortWait, tipFor, upKey, upLabel } from "./next-up.ts";
 
 const DAY = "2026-03-03";
 const visit = (id: number, start: string, end: string, status = "booked", date = DAY) => ({
@@ -110,4 +110,19 @@ test("the folded pill rounds a long wait to whole hours", () => {
   assert.equal(pillWait(60), "1h");
   assert.equal(pillWait(130), "2h");
   assert.equal(pillWait(170), "3h");
+});
+
+test("a visit that runs long counts the minutes past its end", () => {
+  assert.equal(minutesPast("10:25", "10:30"), 0);
+  assert.equal(minutesPast("10:30", "10:30"), 0);
+  assert.equal(minutesPast("10:42", "10:30"), 12);
+  assert.equal(minutesPast("11:45:00", "10:30:00"), 75);
+});
+
+test("a visit happening now is read out with its time left, or its time over", () => {
+  assert.equal(nowWords(12, 0), "ends in 12 min");
+  assert.equal(nowWords(70, 0), "ends in 1 hr 10 min");
+  assert.equal(nowWords(0, 5), "over by 5 min");
+  assert.equal(nowWords(0, 60), "over by 1 hr");
+  assert.equal(nowWords(0, 0), "");
 });
