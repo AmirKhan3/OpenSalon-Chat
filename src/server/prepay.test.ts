@@ -420,3 +420,142 @@ test("a payment page that could not be saved is stopped", async () => {
   assert.deepEqual(result, { ok: false });
   assert.deepEqual(fake.expired, ["cs_test_1"]);
 });
+
+// ── Optional pre-pay: the client chooses ───────────────────────────
+
+const useOptional = () => usePrepay({ prepay_mode: "fixed", prepay_amount: 10, prepay_optional: true });
+
+test("optional pre-pay: the booking page is told, but only when pre-pay is on", async () => {
+  await useOptional();
+  assert.equal((await call("GET", "/api/public/shop")).body.prepay.optional, true);
+  await usePrepay({ prepay_optional: false });
+  assert.equal((await call("GET", "/api/public/shop")).body.prepay.optional, false);
+  await usePrepay({ prepay_mode: "none", prepay_optional: true });
+  assert.equal((await call("GET", "/api/public/shop")).body.prepay.optional, false);
+  await useOptional();
+  setStripeClient();
+  assert.equal((await call("GET", "/api/public/shop")).body.prepay.optional, false);
+});
+
+test("optional pre-pay: a client who does not ask is booked at once, with nothing to pay", async () => {
+  await useOptional();
+  for (const r of [await book(), await book({ time: "11:00", prepay: false })]) {
+    assert.equal(r.status, 201);
+    assert.equal(r.body.checkout_url, undefined);
+    assert.equal(r.body.booking.status, "confirmed");
+    assert.deepEqual(
+      { amount: r.body.booking.prepay.amount, status: r.body.booking.prepay.status, pay_url: r.body.booking.prepay.pay_url },
+      { amount: 0, status: "none", pay_url: null },
+    );
+  }
+  assert.equal(fake.sessions.length, 0);
+  assert.equal((await row()).hold_expires_at, null);
+  assert.ok(!(await times()).includes("10:00"));
+});
+
+test("optional pre-pay: a client who asks is booked at once and gets the pay link", async () => {
+  await useOptional();
+  const r = await book({ prepay: true });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.checkout_url, "https://stripe.test/pay/cs_test_1");
+  assert.equal(r.body.booking.status, "confirmed");
+  assert.deepEqual(
+    { amount: r.body.booking.prepay.amount, status: r.body.booking.prepay.status, pay_url: r.body.booking.prepay.pay_url },
+    { amount: 10, status: "due", pay_url: "https://stripe.test/pay/cs_test_1" },
+  );
+  assert.equal(fake.sessions[0].amountCents, 1000);
+  assert.match(await notes(), /asked to pre-pay/);
+  // The time is taken, paid or not.
+  assert.ok(!(await times()).includes("10:00"));
+
+  await paid();
+  const booking = await view(tokenOf(r));
+  assert.equal(booking.status, "confirmed");
+  assert.equal(booking.prepay.status, "paid");
+  assert.equal(booking.prepay.pay_url, null);
+});
+
+test("optional pre-pay: when the pay link ends, the booking stays", async () => {
+  await useOptional();
+  const r = await book({ prepay: true });
+  minutesLater(32);
+  await releaseExpiredHolds();
+  const booking = await view(tokenOf(r));
+  assert.equal(booking.status, "confirmed");
+  assert.equal(booking.prepay.status, "void");
+  assert.equal(booking.prepay.pay_url, null);
+  assert.match(await notes(), /did not pre-pay/);
+  // Still theirs: nobody else can take the time.
+  assert.ok(!(await times()).includes("10:00"));
+  assert.equal((await book({ name: "Other Person", phone: "555-555-0142" })).status, 409);
+});
+
+test("optional pre-pay: checkout.session.expired keeps the booking", async () => {
+  await useOptional();
+  const r = await book({ prepay: true });
+  assert.equal((await webhook("checkout.session.expired", { id: "cs_test_1", payment_status: "unpaid" })).status, 200);
+  const booking = await view(tokenOf(r));
+  assert.equal(booking.status, "confirmed");
+  assert.equal(booking.prepay.status, "void");
+  assert.ok(!(await times()).includes("10:00"));
+});
+
+test("optional pre-pay: when Stripe fails, the booking is kept and paid at the shop", async () => {
+  await useOptional();
+  fake.failCheckout = true;
+  const r = await book({ prepay: true });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.checkout_url, undefined);
+  assert.equal(r.body.booking.status, "confirmed");
+  assert.equal(r.body.booking.prepay.status, "none");
+  const saved = await row();
+  assert.deepEqual([Number(saved.prepay_amount), saved.hold_expires_at], [0, null]);
+  assert.match(await notes(), /could not be made/);
+});
+
+const payShop = async (amount: number) => call("POST", `/api/appointments/${(await row()).id}/payments`, { method: "cash", amount });
+
+test("optional pre-pay: paid in full at the shop closes the pay link, so nobody pays twice", async () => {
+  await useOptional();
+  const r = await book({ prepay: true });
+  assert.equal((await payShop(35)).status, 201);
+  const booking = await view(tokenOf(r));
+  assert.equal(booking.status, "confirmed");
+  assert.equal(booking.prepay.status, "void");
+  assert.equal(booking.prepay.pay_url, null);
+  assert.deepEqual(fake.expired, ["cs_test_1"]);
+  assert.match(await notes(), /Paid at the shop/);
+});
+
+test("optional pre-pay: a part payment that leaves room for the pre-pay keeps the pay link", async () => {
+  await useOptional();
+  const r = await book({ prepay: true });
+  assert.equal((await payShop(20)).status, 201);
+  assert.equal((await view(tokenOf(r))).prepay.status, "due");
+  assert.deepEqual(fake.expired, []);
+  // $15 is left and the pre-pay is $10. One more payment leaves less than the pre-pay.
+  assert.equal((await payShop(10)).status, 201);
+  assert.equal((await view(tokenOf(r))).prepay.status, "void");
+  assert.deepEqual(fake.expired, ["cs_test_1"]);
+});
+
+test("pre-pay for everyone: paid in full at the shop confirms the booking and closes the pay link", async () => {
+  await usePrepay();
+  const r = await book();
+  assert.equal(r.body.booking.status, "pending");
+  assert.equal((await payShop(35)).status, 201);
+  const booking = await view(tokenOf(r));
+  assert.equal(booking.status, "confirmed");
+  assert.equal(booking.prepay.status, "void");
+  minutesLater(40);
+  await releaseExpiredHolds();
+  assert.equal((await view(tokenOf(r))).status, "confirmed");
+});
+
+test("pre-pay for everyone: asking not to pre-pay changes nothing", async () => {
+  await usePrepay();
+  const r = await book({ prepay: false });
+  assert.equal(r.body.booking.status, "pending");
+  assert.equal(r.body.booking.prepay.status, "due");
+  assert.equal(r.body.checkout_url, "https://stripe.test/pay/cs_test_1");
+});

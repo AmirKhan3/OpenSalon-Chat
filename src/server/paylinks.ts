@@ -1,7 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import { get, query, run } from "./db.js";
 import { MAX_PAYMENT, amountDue, cents, recordPayment } from "./payments.js";
-import { MIN_PREPAY, holdEnd, money, settlePrepayOnStaffChange } from "./prepay.js";
+import { MIN_PREPAY, closePrepayPaidAtShop, holdEnd, money, settlePrepayOnStaffChange } from "./prepay.js";
 import { publicBaseUrl } from "./public.js";
 import { getSettings } from "./settings.js";
 import { shopNow, wallClock } from "./shoptime.js";
@@ -151,6 +151,7 @@ export async function payLinkPaid(sessionId: string, paymentIntent: string | nul
     await note(link.appointment_id, `${paid} was paid by QR code.`);
   }
   if (!apt) return true;
+  await closePrepayPaidAtShop(link.appointment_id);
   // A booking still waiting for its pre-pay was just paid in the shop. Confirm it and stop the hold,
   // or the hold would run out and cancel a booking that has money on it.
   const waiting = apt.status === "pending" && apt.prepay_status === "due";
@@ -224,6 +225,7 @@ async function attach(row: StripePaymentRow, appointmentId: number): Promise<{ o
   if (!saved.ok) return saved;
   await run("UPDATE stripe_payments SET status = 'matched', appointment_id = ? WHERE id = ?", [appointmentId, row.id]);
   if (!saved.duplicate) await note(appointmentId, `${money(total)} taken by card in Stripe was added to this booking.`);
+  await closePrepayPaidAtShop(appointmentId);
   return { ok: true };
 }
 

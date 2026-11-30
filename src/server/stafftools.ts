@@ -952,6 +952,7 @@ export function staffTools(options: { automationRun?: boolean } = {}) {
         min_notice: z.number().optional().describe("Minutes. Clients cannot book sooner than this."),
         booking_window_days: z.number().optional().describe("How many days ahead clients can book."),
         prepay_mode: z.enum(["none", "fixed", "percent", "full"]).optional(),
+        prepay_optional: z.boolean().optional().describe("True: clients choose to pre-pay or to pay at the shop, and the visit is booked either way. False: every client must pre-pay to book."),
         prepay_amount: z.number().optional(),
         prepay_percent: z.number().optional(),
         refund_window_hours: z.number().optional(),

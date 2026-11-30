@@ -118,6 +118,7 @@ export function clientTools(ctx: ClientContext) {
         phone: z.string().max(30).optional().describe("The client's mobile number. Not needed in a text thread."),
         date: DateField, time: TimeField, service_ids: ServiceIds,
         staff_id: z.number().int().optional().describe("Leave out for any barber"),
+        prepay: z.boolean().optional().describe("Only when pre-pay is optional: true when the client said they want to pre-pay now."),
       }),
       execute: async (input) => {
         // In a text thread the number is the one the texts come from. Never one the model gives.
@@ -132,20 +133,23 @@ export function clientTools(ctx: ClientContext) {
         const made = await oneAtATime(() => createBooking({
           name, phone, date: input.date, time: input.time, service_ids: input.service_ids,
           staff_id: input.staff_id ?? null, source: ctx.source, baseUrl: ctx.baseUrl,
+          ...(input.prepay ? { prepay: true } : {}),
         }));
         if (!made.ok) return { error: made.error };
 
         const saved = await get<{ name: string }>("SELECT name FROM clients WHERE id = ?", [made.clientId]);
         await linkClient(ctx.threadId, made.clientId, saved?.name ?? name);
         ctx.receipts.push(
-          `Your visit is ${made.checkoutUrl ? "held" : "booked"}: ${DAYS[weekdayOf(input.date)]} ${input.date} at ${input.time} (${made.reference}). ` +
-          (made.checkoutUrl ? `Pay here to keep it: ${made.checkoutUrl} ` : "") + `Manage it here: ${manageLink(ctx.baseUrl, made.token)}`,
+          `Your visit is ${made.held ? "held" : "booked"}: ${DAYS[weekdayOf(input.date)]} ${input.date} at ${input.time} (${made.reference}). ` +
+          (made.checkoutUrl ? `${made.held ? "Pay here to keep it" : "Pre-pay here if you want"}: ${made.checkoutUrl} ` : "") + `Manage it here: ${manageLink(ctx.baseUrl, made.token)}`,
         );
         return {
           booked: true, reference: made.reference, date: input.date, day: DAYS[weekdayOf(input.date)], time: input.time,
           manage_link: manageLink(ctx.baseUrl, made.token),
           ...(made.checkoutUrl
-            ? { pay_link: made.checkoutUrl, note: "The time is held, not final. The client must pay with the pay link to keep it. Give them the link." }
+            ? { pay_link: made.checkoutUrl, note: made.held
+              ? "The time is held, not final. The client must pay with the pay link to keep it. Give them the link."
+              : "The visit is booked. The client asked to pre-pay: give them the pay link. The visit stays booked if they do not pay." }
             : {}),
         };
       },

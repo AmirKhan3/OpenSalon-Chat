@@ -6,7 +6,7 @@ import { getSettings, type ShopSettings } from "./settings.js";
 import { emitBookingEvent } from "./events.js";
 import { daysBetween, shopNow, wallClock } from "./shoptime.js";
 import { getStripe, stripeConnected, stripeCurrency, verifyWebhook } from "./stripe.js";
-import { cents as dollars, recordPayment } from "./payments.js";
+import { amountDue, cents as dollars, recordPayment } from "./payments.js";
 import { chargeSucceeded, otherChargeRefunded, payLinkEnded, payLinkPaid, readCharge } from "./paylinks.js";
 
 /**
@@ -15,6 +15,10 @@ import { chargeSucceeded, otherChargeRefunded, payLinkEnded, payLinkPaid, readCh
  * A booking that needs pre-pay starts as "pending". Its time is held until
  * hold_expires_at. Stripe tells us about the payment through the webhook.
  *
+ * When pre-pay is optional (prepay_optional), the booking is "confirmed" at once.
+ * A client who asks to pre-pay gets a pay link, and prepay_status is "due" until
+ * they pay or the link ends. Not paying never cancels the visit.
+ *
  * prepay_status on an appointment:
  *   none        no pre-pay asked
  *   due         waiting for the client to pay
@@ -22,7 +26,7 @@ import { chargeSucceeded, otherChargeRefunded, payLinkEnded, payLinkPaid, readCh
  *   refunded    paid, then refunded
  *   refund_due  paid, and the shop must refund it by hand in Stripe
  *   expired     not paid in time; the time was released
- *   void        the client cancelled before paying
+ *   void        the client cancelled before paying, or let an optional pay link end
  */
 
 /** Stripe does not take card payments smaller than this (in USD). */
@@ -48,6 +52,7 @@ export function publicPrepayPolicy(settings: ShopSettings) {
   const on = stripeConnected() && settings.prepay_mode !== "none";
   return {
     mode: on ? settings.prepay_mode : ("none" as const),
+    optional: on && settings.prepay_optional,
     amount: settings.prepay_amount,
     percent: settings.prepay_percent,
     minimum: MIN_PREPAY,
@@ -89,8 +94,19 @@ export async function releaseExpiredHolds(): Promise<number> {
   for (const row of released) {
     await note(row.id, "The pre-pay was not paid in time. The booking was cancelled and the time is open again.");
   }
+  // Optional pre-pay: the pay link ended. The visit stays booked.
+  const lapsed = await query<{ id: number }>(
+    `UPDATE appointments SET prepay_status = 'void', hold_expires_at = NULL, updated_at = utc_now()
+     WHERE status NOT IN ('pending', 'cancelled') AND prepay_status = 'due' AND hold_expires_at IS NOT NULL AND hold_expires_at < ?
+     RETURNING id`,
+    [wallClock().toISOString()],
+  );
+  for (const row of lapsed) await note(row.id, NOT_PREPAID);
   return released.length;
 }
+
+/** Staff note for an optional pre-pay that was not paid. */
+const NOT_PREPAID = "The client did not pre-pay. They pay at the shop. The booking stays.";
 
 export interface CheckoutStart { ok: true; url: string }
 export interface CheckoutFailed { ok: false }
@@ -256,7 +272,14 @@ export async function markSessionEnded(sessionId: string): Promise<boolean> {
     [sessionId],
   );
   for (const row of released) await note(row.id, "The pre-pay was not paid. The booking was cancelled and the time is open again.");
-  return released.length > 0;
+  // Optional pre-pay: the visit stays booked, and the client pays at the shop.
+  const lapsed = await query<{ id: number }>(
+    `UPDATE appointments SET prepay_status = 'void', hold_expires_at = NULL, updated_at = utc_now()
+     WHERE stripe_session_id = ? AND status NOT IN ('pending', 'cancelled') AND prepay_status = 'due' RETURNING id`,
+    [sessionId],
+  );
+  for (const row of lapsed) await note(row.id, NOT_PREPAID);
+  return released.length + lapsed.length > 0;
 }
 
 // ── The client cancels ─────────────────────────────────────────────
@@ -311,6 +334,26 @@ export async function settlePrepayOnCancel(
     await run("UPDATE appointments SET prepay_status = 'refund_due' WHERE id = ?", [before.id]);
     await note(before.id, `The pre-pay of ${amount} could not be refunded automatically. Please refund it in Stripe.`);
   }
+}
+
+/**
+ * Call right after money was taken at the shop. If the client still had an open pre-pay link
+ * and paying it now would be more than what is left to pay, the link is closed.
+ * This stops a client from paying twice.
+ */
+export async function closePrepayPaidAtShop(id: number): Promise<boolean> {
+  const row = await get<{ status: string; prepay_amount: number; prepay_status: string; stripe_session_id: string | null }>(
+    "SELECT status, prepay_amount, prepay_status, stripe_session_id FROM appointments WHERE id = ?", [id]);
+  if (!row || row.prepay_status !== "due") return false;
+  if ((await amountDue(id)) >= Number(row.prepay_amount)) return false;
+  // A booking that was waiting for its pre-pay is confirmed: it has money on it now.
+  await run(
+    "UPDATE appointments SET prepay_status = 'void', hold_expires_at = NULL, status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END, updated_at = utc_now() WHERE id = ?",
+    [id]);
+  const stripe = getStripe();
+  if (stripe && row.stripe_session_id) await stripe.expireCheckoutSession(row.stripe_session_id).catch(() => undefined);
+  await note(id, `Paid at the shop, so the pre-pay of ${money(row.prepay_amount)} is no longer asked for. The pay link was closed.`);
+  return true;
 }
 
 // ── Staff change the status ────────────────────────────────────────

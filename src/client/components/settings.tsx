@@ -29,6 +29,7 @@ interface ShopSettings {
   prepay_percent: number;
   refund_window_hours: number;
   hold_minutes: number;
+  prepay_optional: boolean;
   agent_name: string;
   sign_messages: boolean;
   agent_instructions: string;
@@ -321,6 +322,19 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
           {settings.prepay_mode !== "none" && (
             <>
               <div className="space-y-1.5">
+                <Label htmlFor="prepay-who">Who pre-pays</Label>
+                <select id="prepay-who" className={selectClass} value={settings.prepay_optional ? "choice" : "all"}
+                  onChange={(e) => set({ prepay_optional: e.currentTarget.value === "choice" })}>
+                  <option value="all">Every client must pre-pay</option>
+                  <option value="choice">Clients can choose</option>
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {settings.prepay_optional
+                    ? "A client can pre-pay or pay at the shop. The visit is booked either way."
+                    : "A visit is not booked until the client pays."}
+                </p>
+              </div>
+              <div className="space-y-1.5">
                 <Label htmlFor="refund-window">Refund window (hours)</Label>
                 <Input id="refund-window" type="number" min={0} max={720} value={settings.refund_window_hours}
                   onInput={(e: Event) => set({ refund_window_hours: Math.round(Number(val(e))) })} />
@@ -330,7 +344,7 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
                 <Label htmlFor="hold-minutes">Hold time (minutes)</Label>
                 <Input id="hold-minutes" type="number" min={30} max={1380} value={settings.hold_minutes}
                   onInput={(e: Event) => set({ hold_minutes: Math.round(Number(val(e))) })} />
-                <p className="text-xs text-muted-foreground">We hold the time this long while the client pays. At least 30 minutes.</p>
+                <p className="text-xs text-muted-foreground">{settings.prepay_optional ? "The pay link works this long. After that the client pays at the shop." : "We hold the time this long while the client pays."} At least 30 minutes.</p>
               </div>
             </>
           )}

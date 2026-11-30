@@ -46,7 +46,9 @@ export function ManagePage({ token }: { token: string }) {
       .catch((e: Error) => setError(e.message));
   }, [path, checks]);
 
-  const waitingForPayment = justPaid && checks < 15 && data?.booking.status === "pending";
+  // A pre-pay that is still due: the payment may be on its way. With an optional pre-pay the visit is already booked.
+  const unpaid = data?.booking.prepay.status === "due" && (data.booking.status === "pending" || data.booking.status === "confirmed");
+  const waitingForPayment = justPaid && checks < 15 && unpaid;
   useEffect(() => {
     if (!waitingForPayment) return;
     const timer = setTimeout(() => setChecks((n) => n + 1), 2000);
@@ -110,7 +112,7 @@ export function ManagePage({ token }: { token: string }) {
                 )}
               </>
             )}
-            {prepay.status === "due" && <li className="flex justify-between text-dim"><span>Pre-pay to book</span><span>{paid}</span></li>}
+            {prepay.status === "due" && <li className="flex justify-between text-dim"><span>{booking.status === "pending" ? "Pre-pay to book" : "Pre-pay if you want"}</span><span>{paid}</span></li>}
           </ul>
           <p className="mt-3 flex justify-between text-dim"><span>Booking</span><span>{booking.reference}</span></p>
           {shop.address && <p className="mt-2 flex items-start gap-1.5 text-dim"><MapPinIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{shop.address}</p>}
@@ -137,7 +139,7 @@ export function ManagePage({ token }: { token: string }) {
 
         {thanks && <p role="status" className="text-sm text-cream">Thank you. Your payment was received.</p>}
         {waitingForPayment && <p role="status" className="text-sm text-dim">Checking your payment...</p>}
-        {!waitingForPayment && justPaid && booking.status === "pending" && (
+        {!waitingForPayment && justPaid && unpaid && (
           <p role="status" className="text-sm text-dim">Your payment has not arrived yet. This can take a minute. Reload this page to check again.</p>
         )}
         {!waitingForPayment && !justPaid && booking.status === "pending" && prepay.pay_url && (
@@ -146,6 +148,12 @@ export function ManagePage({ token }: { token: string }) {
             <p className="text-sm text-dim">
               Your time is not booked until you pay.{holdUntil ? ` We hold it until ${holdUntil}.` : ""}
             </p>
+          </div>
+        )}
+        {!waitingForPayment && !justPaid && booking.status === "confirmed" && prepay.status === "due" && prepay.pay_url && (
+          <div className="space-y-2">
+            <PrimaryButton onClick={() => { window.location.assign(prepay.pay_url!); }}>Pre-pay {paid}</PrimaryButton>
+            <p className="text-sm text-dim">Your time is booked. You can pre-pay now, or pay at the shop.</p>
           </div>
         )}
         {prepay.status === "expired" && <p className="text-sm text-dim">The pre-pay was not paid in time, so this booking was cancelled.</p>}

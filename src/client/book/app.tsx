@@ -174,10 +174,12 @@ function BookingFlow() {
         )}
         {step === "details" && (
           <DetailsStep
-            summary={{ services: picked, barber, date, time, duration, price, prepay, refundHours: data.prepay.refund_window_hours, holdMinutes: data.prepay.hold_minutes }}
+            summary={{ services: picked, barber, date, time, duration, price, prepay, optional: data.prepay.optional, refundHours: data.prepay.refund_window_hours, holdMinutes: data.prepay.hold_minutes }}
             onSubmit={async (details) => {
+              const { wantsPrepay, ...who } = details;
               const booked = await request<BookingData>("POST", "/api/public/bookings", {
-                ...details, date, time, service_ids: serviceIds, staff_id: barberId,
+                ...who, date, time, service_ids: serviceIds, staff_id: barberId,
+                ...(data.prepay.optional ? { prepay: wantsPrepay } : {}),
               });
               if (booked.checkout_url) {
                 // Pre-pay: go to the Stripe payment page. It comes back to the booking page.
@@ -397,9 +399,11 @@ interface Summary {
   services: Service[]; barber: Barber | null; date: string; time: string; duration: number; price: number;
   /** What the client pays now. 0: nothing. */
   prepay: number; refundHours: number; holdMinutes: number;
+  /** True when the client can choose to pre-pay. The visit is booked either way. */
+  optional: boolean;
 }
 
-function SummaryCard({ summary }: { summary: Summary }) {
+function SummaryCard({ summary, paysNow }: { summary: Summary; paysNow: boolean }) {
   return (
     <div className="rounded-xl border border-line bg-panel p-4">
       <p className="font-display text-lg text-cream">{longDate(summary.date)}</p>
@@ -412,7 +416,7 @@ function SummaryCard({ summary }: { summary: Summary }) {
           <li key={s.id} className="flex justify-between"><span>{s.name}</span><span className="text-dim">{formatPrice(s.price)}</span></li>
         ))}
         <li className="flex justify-between pt-1 font-medium"><span>Total</span><span className="text-brass-2">{formatPrice(summary.price)}</span></li>
-        {summary.prepay > 0 && (
+        {paysNow && (
           <>
             <li className="flex justify-between border-t border-line pt-2 font-medium text-cream"><span>Pre-pay now</span><span>{formatPrice(summary.prepay)}</span></li>
             {summary.price - summary.prepay > 0 && (
@@ -429,7 +433,7 @@ const field = "h-13 w-full rounded-xl border border-line bg-panel px-4 text-base
 
 function DetailsStep(props: {
   summary: Summary;
-  onSubmit: (details: { name: string; phone: string; email: string }) => Promise<void>;
+  onSubmit: (details: { name: string; phone: string; email: string; wantsPrepay: boolean }) => Promise<void>;
   onTaken: (message: string) => void;
 }) {
   const [name, setName] = useState("");
@@ -437,6 +441,11 @@ function DetailsStep(props: {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Optional pre-pay: the client picks. Paying at the shop is the first choice.
+  const [wants, setWants] = useState(false);
+  const canChoose = props.summary.optional && props.summary.prepay > 0;
+  const paysNow = props.summary.prepay > 0 && (!props.summary.optional || wants);
+  const amount = formatPrice(props.summary.prepay);
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -446,7 +455,7 @@ function DetailsStep(props: {
     setBusy(true);
     setError(null);
     try {
-      await props.onSubmit({ name: name.trim(), phone: phone.trim(), email: email.trim() });
+      await props.onSubmit({ name: name.trim(), phone: phone.trim(), email: email.trim(), wantsPrepay: canChoose && wants });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong. Please try again.";
       if (err instanceof RequestError && err.status === 409) props.onTaken(message);
@@ -457,7 +466,7 @@ function DetailsStep(props: {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
-      <SummaryCard summary={props.summary} />
+      <SummaryCard summary={props.summary} paysNow={paysNow} />
       <label className="block">
         <span className="mb-1.5 block text-sm text-dim">Name</span>
         <input className={field} value={name} onInput={(e) => setName(e.currentTarget.value)} autoComplete="name" maxLength={100} required />
@@ -471,17 +480,41 @@ function DetailsStep(props: {
         <span className="mb-1.5 block text-sm text-dim">Email (optional)</span>
         <input className={field} value={email} onInput={(e) => setEmail(e.currentTarget.value)} type="email" autoComplete="email" maxLength={200} />
       </label>
+      {canChoose && (
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-sm text-dim">How do you want to pay?</legend>
+          {[
+            { value: false, title: "Pay at the shop", detail: "Nothing to pay now." },
+            { value: true, title: `Pre-pay ${amount} now`, detail: props.summary.price - props.summary.prepay > 0 ? `Then ${formatPrice(props.summary.price - props.summary.prepay)} at the shop.` : "Nothing left to pay at the shop." },
+          ].map((choice) => (
+            <label key={String(choice.value)} className={`flex min-h-13 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${wants === choice.value ? "border-brass bg-panel" : "border-line"}`}>
+              <input type="radio" name="pay-choice" className="h-5 w-5 accent-brass" checked={wants === choice.value} onChange={() => setWants(choice.value)} />
+              <span>
+                <span className="block text-base text-cream">{choice.title}</span>
+                <span className="block text-sm text-dim">{choice.detail}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {error && <Notice>{error}</Notice>}
-      {props.summary.prepay > 0 && (
+      {canChoose && (
         <p className="text-sm text-dim">
-          You pay {formatPrice(props.summary.prepay)} now to book. We hold your time for {props.summary.holdMinutes} minutes while you pay.{" "}
+          Your time is booked either way.{wants ? ` ${props.summary.refundHours > 0
+            ? `Cancel at least ${props.summary.refundHours} hours before your visit to get the pre-pay back.`
+            : "Cancel any time before your visit to get the pre-pay back."}` : ""}
+        </p>
+      )}
+      {paysNow && !canChoose && (
+        <p className="text-sm text-dim">
+          You pay {amount} now to book. We hold your time for {props.summary.holdMinutes} minutes while you pay.{" "}
           {props.summary.refundHours > 0
             ? `Cancel at least ${props.summary.refundHours} hours before your visit to get it back.`
             : "Cancel any time before your visit to get it back."}
         </p>
       )}
       <PrimaryButton type="submit" disabled={busy}>
-        {props.summary.prepay > 0 ? (busy ? "Opening payment..." : `Pre-pay ${formatPrice(props.summary.prepay)}`) : (busy ? "Booking..." : "Book it")}
+        {paysNow ? (busy ? "Opening payment..." : canChoose ? `Book and pre-pay ${amount}` : `Pre-pay ${amount}`) : (busy ? "Booking..." : "Book it")}
       </PrimaryButton>
     </form>
   );

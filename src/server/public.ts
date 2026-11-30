@@ -73,6 +73,8 @@ async function bookingView(row: BookingRow, token: string) {
   const settings = await getSettings();
   const services = await servicesOf(row.id);
   const waiting = row.status === "pending" && row.prepay_status === "due";
+  // An optional pre-pay: the visit is booked, and the client can still pay ahead.
+  const canPay = row.prepay_status === "due" && (row.status === "pending" || row.status === "confirmed");
   return {
     booking: {
       reference: row.identifier,
@@ -87,7 +89,7 @@ async function bookingView(row: BookingRow, token: string) {
       prepay: {
         amount: row.prepay_amount,
         status: row.prepay_status,
-        pay_url: waiting ? row.stripe_checkout_url : null,
+        pay_url: canPay ? row.stripe_checkout_url : null,
         hold_expires_at: waiting ? row.hold_expires_at : null,
         refund_on_cancel: refundOnCancel(row, settings),
         refund_window_hours: settings.refund_window_hours,
@@ -130,6 +132,8 @@ const shopRoute = createRoute({
       prepay: z.object({
         mode: z.enum(["none", "fixed", "percent", "full"]), amount: z.number(), percent: z.number(), minimum: z.number(),
         refund_window_hours: z.number(), hold_minutes: z.number(),
+        /** True when the client can choose to pre-pay. The visit is booked either way. */
+        optional: z.boolean(),
       }),
       barbers: z.array(z.object({ id: z.number(), name: z.string(), title: z.string(), color: z.string() })),
     }), "Shop details"),
@@ -167,6 +171,8 @@ const BookingBody = z.object({
   service_ids: z.array(z.number().int().positive().max(999_999_999)).min(1, "Pick a service.").max(10)
     .refine((ids) => new Set(ids).size === ids.length, { message: "Pick each service once." }),
   staff_id: z.number().int().positive().max(999_999_999).nullable().optional(),
+  /** Only used when pre-pay is optional: true when the client wants to pre-pay. */
+  prepay: z.boolean().optional(),
 });
 
 const createBookingRoute = createRoute({

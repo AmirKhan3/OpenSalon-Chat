@@ -93,8 +93,15 @@ function shopFacts(settings: ShopSettings): string {
   });
   const hours = settings.hours.map((h, day) => `${DAYS[day]}: ${h.closed ? "closed" : `${h.open}-${h.close}`}`);
   const prepay = publicPrepayPolicy(settings);
+  const prepayAmount =
+    prepay.mode === "fixed" ? money(prepay.amount) : prepay.mode === "percent" ? `${prepay.percent}% of the price` : "the full price";
   const prepayLine =
     prepay.mode === "none" ? "No pre-pay. Clients pay at the shop."
+    : prepay.optional
+      ? `Pre-pay is optional. A client can pre-pay ${prepayAmount} when they book, or pay at the shop. The visit is booked either way. ` +
+        "Do not ask for pre-pay. Offer it once, in a few words, when you confirm the booking details. " +
+        "Book with prepay true only when the client says they want to pre-pay. Then give them the pay link. " +
+        `They get the pre-pay back if they cancel at least ${prepay.refund_window_hours} hours before the visit. Say "pre-pay", never "deposit".`
     : `${prepay.mode === "fixed" ? `Clients pre-pay ${money(prepay.amount)} when they book.`
       : prepay.mode === "percent" ? `Clients pre-pay ${prepay.percent}% of the price when they book.`
       : "Clients pre-pay the full price when they book."} ` +

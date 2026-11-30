@@ -186,12 +186,14 @@ export interface BookingInput {
   name: string; phone: string; email?: string;
   date: string; time: string; service_ids: number[]; staff_id?: number | null;
   source: BookingSource;
+  /** Only when pre-pay is optional: true when the client wants to pre-pay now. */
+  prepay?: boolean;
   /** Where clients reach this app, for the links in the payment page. */
   baseUrl: string;
 }
 
 export type BookingResult =
-  | { ok: true; id: number; token: string; reference: string; clientId: number; checkoutUrl?: string }
+  | { ok: true; id: number; token: string; reference: string; clientId: number; checkoutUrl?: string; held: boolean }
   | { ok: false; status: 400 | 409 | 502; error: string };
 
 const BOOKED_NOTE: Record<BookingSource, string> = {
@@ -233,14 +235,17 @@ export async function createBooking(input: BookingInput): Promise<BookingResult>
   const client = await findOrCreateClient(input.name, input.phone, email);
   const token = newToken();
   // With pre-pay the booking waits as "pending" and holds its time until the hold ends.
-  const prepay = prepayFor(settings, price);
+  // With optional pre-pay the booking is confirmed at once. The client pays now only if they ask to.
+  const optional = settings.prepay_optional;
+  const prepay = optional && !input.prepay ? 0 : prepayFor(settings, price);
+  // For optional pre-pay this is when the pay link ends, not a hold on the time.
   const hold = prepay > 0 ? holdEnd(settings.hold_minutes) : null;
   const reference = await nextIdentifier();
   const created = await run(
     `INSERT INTO appointments (identifier, client_id, staff_id, status, scheduled_date, start_time, end_time, total_price, source, public_token,
        prepay_amount, prepay_status, hold_expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [reference, client.id, staffId, hold ? "pending" : "confirmed", input.date, minutesToTime(start), minutesToTime(end), price, input.source, token,
+    [reference, client.id, staffId, hold && !optional ? "pending" : "confirmed", input.date, minutesToTime(start), minutesToTime(end), price, input.source, token,
       prepay, hold ? "due" : "none", hold ? hold.toISOString() : null],
   );
   const id = Number(created.lastInsertRowid);
@@ -268,19 +273,27 @@ export async function createBooking(input: BookingInput): Promise<BookingResult>
       manageUrl: `${input.baseUrl}/book/manage/${token}`,
       ...(email ? { email } : {}),
     });
-    if (!checkout.ok) {
+    if (!checkout.ok && optional) {
+      // No payment page, but the visit is booked anyway. The client pays at the shop.
+      await run("UPDATE appointments SET prepay_amount = 0, prepay_status = 'none', hold_expires_at = NULL WHERE id = ?", [id]);
+      await note(id, "The pre-pay page could not be made. The client pays at the shop.");
+    } else if (!checkout.ok) {
       // No payment page, so no booking. The time is open again.
       await run("DELETE FROM appointment_notes WHERE appointment_id = ?", [id]);
       await run("DELETE FROM appointment_services WHERE appointment_id = ?", [id]);
       await run("DELETE FROM appointments WHERE id = ?", [id]);
       return { ok: false, status: 502, error: "We could not start the payment. Please try again." };
+    } else {
+      checkoutUrl = checkout.url;
+      await note(id, optional
+        ? "The client asked to pre-pay. The booking stays if they do not pay."
+        : "Waiting for the pre-pay. The time is held until it is paid or the hold ends.");
     }
-    checkoutUrl = checkout.url;
-    await note(id, "Waiting for the pre-pay. The time is held until it is paid or the hold ends.");
   }
 
   await emitBookingEvent("booking_created", id);
-  return { ok: true, id, token, reference, clientId: client.id, ...(checkoutUrl ? { checkoutUrl } : {}) };
+  // "held" means the visit is not final until the client pays.
+  return { ok: true, id, token, reference, clientId: client.id, held: Boolean(checkoutUrl) && !optional, ...(checkoutUrl ? { checkoutUrl } : {}) };
 }
 
 function note(appointmentId: number, content: string): Promise<unknown> {

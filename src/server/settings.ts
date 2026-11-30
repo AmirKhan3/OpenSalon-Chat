@@ -31,6 +31,8 @@ export const SettingsSchema = z.object({
   booking_window_days: z.number().int().min(1).max(365),
   /** What a client pays when they book online. Needs Stripe. */
   prepay_mode: z.enum(["none", "fixed", "percent", "full"]),
+  /** True when the client may choose: pre-pay, or pay at the shop. The visit is booked either way. */
+  prepay_optional: z.boolean(),
   /** Dollars, for the "fixed" mode. */
   prepay_amount: z.number().min(0).max(10_000),
   /** For the "percent" mode. */
@@ -64,6 +66,7 @@ export function defaultSettings(): ShopSettings {
     min_notice: 60,
     booking_window_days: 30,
     prepay_mode: "none",
+    prepay_optional: false,
     prepay_amount: 10,
     prepay_percent: 50,
     refund_window_hours: 24,

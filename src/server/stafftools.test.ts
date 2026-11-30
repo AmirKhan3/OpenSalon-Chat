@@ -648,6 +648,11 @@ test("Tolly reads and changes the shop's settings and hours", async () => {
   // The other days did not change.
   assert.deepEqual(after.hours.slice(1, 6), before.hours.slice(1, 6));
 
+  // Pre-pay can be the client's choice.
+  assert.equal(before.prepay_optional, false);
+  assert.deepEqual((await use("update_settings", { prepay_optional: true })).changed, ["prepay_optional"]);
+  assert.equal((await use("get_settings", {})).prepay_optional, true);
+
   // A bad value changes nothing.
   for (const bad of [{ hours: [{ day: 2, open: "18:00", close: "09:00" }] }, { slot_step: 1 }, { prepay_percent: 500 }, { timezone: "Mars/Olympus" }]) {
     const res = await use("update_settings", { shop_name: "Oops", ...bad });

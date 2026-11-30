@@ -1,7 +1,7 @@
 import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 import { get, query, run } from "./db.js";
 import { METHODS, METHOD_NAMES, amountDue, cents, paymentsFor, recordPayment, type Method, type PaymentRow } from "./payments.js";
-import { money, settlePrepayOnStaffChange } from "./prepay.js";
+import { closePrepayPaidAtShop, money, settlePrepayOnStaffChange } from "./prepay.js";
 import { bookingReport, checkRange, incomeReport } from "./reports.js";
 
 /**
@@ -157,6 +157,7 @@ export function registerPaymentRoutes(app: OpenAPIHono): void {
       appointmentId: id, kind, method: body.method, amount, tip, note: body.note, paidOn: body.paid_on,
     });
     if (!saved.ok) return c.json({ error: saved.error }, 400);
+    if (kind === "payment") await closePrepayPaidAtShop(id);
 
     let completed = false;
     if (body.complete && kind === "payment" && apt.status !== "completed" && apt.status !== "cancelled") {

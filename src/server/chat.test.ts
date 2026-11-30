@@ -715,3 +715,42 @@ test("the assistant speaks to the barber directly when the shop has one barber",
     await db.run("UPDATE staff SET active = 1 WHERE name = 'Dre'");
   }
 });
+
+test("optional pre-pay in the chat: Tolly offers it, and only makes a pay link when the client asks", async () => {
+  const { setStripeClient } = await import("./stripe.js");
+  let pages = 0;
+  setStripeClient({
+    async createCheckoutSession() { pages += 1; return { id: `cs_chat_${pages}`, url: `https://stripe.test/pay/cs_chat_${pages}` }; },
+    async expireCheckoutSession() {},
+    async refund() { return { id: "re_chat_1" }; },
+  });
+  try {
+    await saveSettings({ prepay_mode: "fixed", prepay_amount: 10, prepay_optional: true });
+
+    // No ask: booked, nothing to pay.
+    const first = script([
+      { tool: "book_appointment", input: { name: "Sam Lee", phone: "(555) 555-0199", date: TUE, time: "10:00", service_ids: [1] } },
+      "You are booked.",
+    ]);
+    await say("Book me a haircut tomorrow at 10. Sam Lee, 555 555 0199.");
+    assert.match(first.prompts[0], /Pre-pay is optional/);
+    assert.match(first.prompts[0], /Do not ask for pre-pay/);
+    assert.equal(pages, 0);
+    let apt = await db.get<any>("SELECT * FROM appointments ORDER BY id DESC LIMIT 1");
+    assert.deepEqual([apt.status, apt.prepay_status, Number(apt.prepay_amount)], ["confirmed", "none", 0]);
+
+    // The client asks: booked, with a pay link in the tool result.
+    const second = script([
+      { tool: "book_appointment", input: { name: "Jamie Rivera", phone: JAMIE, date: TUE, time: "11:00", service_ids: [1], prepay: true } },
+      "You are booked. Pre-pay here if you want.",
+    ]);
+    await say("Book me a haircut tomorrow at 11 and I want to pre-pay. Jamie Rivera, 555 555 0101.");
+    assert.equal(pages, 1);
+    apt = await db.get<any>("SELECT * FROM appointments ORDER BY id DESC LIMIT 1");
+    assert.deepEqual([apt.status, apt.prepay_status, Number(apt.prepay_amount)], ["confirmed", "due", 10]);
+    assert.match(second.prompts[1], /stripe\.test\/pay\/cs_chat_1/);
+    assert.match(second.prompts[1], /stays booked if they do not pay/);
+  } finally {
+    setStripeClient();
+  }
+});
