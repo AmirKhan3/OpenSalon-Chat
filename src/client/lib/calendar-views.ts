@@ -61,3 +61,34 @@ export function agendaDays<A extends Dated & { scheduled_date: string }, B exten
     }))
     .filter((day) => day.items.length > 0);
 }
+
+/** Where a swipe started, and how far the timeline under it can still scroll sideways. */
+export interface SwipeRoom { startX?: number; width?: number; scrollLeft?: number; scrollMax?: number }
+
+/** A swipe must travel this far sideways to turn the calendar. */
+export const SWIPE_MIN = 56;
+/** A swipe that starts this close to a screen edge belongs to the phone (back and forward). */
+const EDGE = 24;
+
+/**
+ * What a finger drag does to the calendar: 1 goes forward, -1 goes back, 0 does nothing.
+ * A drag that is short or mostly up-and-down is a scroll. A drag from the screen edge is
+ * the phone's own back swipe. A timeline that can still scroll sideways scrolls first.
+ */
+export function swipeTurn(dx: number, dy: number, room: SwipeRoom = {}): 1 | -1 | 0 {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return 0;
+  if (Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > Math.abs(dx) / 2) return 0;
+  const { startX, width, scrollLeft = 0, scrollMax = 0 } = room;
+  if (startX !== undefined && width !== undefined && (startX < EDGE || startX > width - EDGE)) return 0;
+  if (scrollMax > 1) {
+    if (dx < 0 && scrollLeft < scrollMax - 1) return 0;
+    if (dx > 0 && scrollLeft > 1) return 0;
+  }
+  return dx < 0 ? 1 : -1;
+}
+
+/** Which way the calendar moved between two dates ("YYYY-MM-DD"), for the slide. */
+export function slideWay(before: string, after: string): "next" | "prev" | "" {
+  if (!before || !after || before === after) return "";
+  return after > before ? "next" : "prev";
+}

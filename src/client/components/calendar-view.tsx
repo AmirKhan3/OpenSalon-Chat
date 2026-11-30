@@ -1,5 +1,5 @@
 import type { ComponentType } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../context";
 import type { Appointment, BlockedSlot } from "../types";
 import { ArrowDownTrayIcon, CalendarDaysIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, NoSymbolIcon, PlusIcon, QueueListIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -15,7 +15,7 @@ import { monthGrid, parseDate, shiftDate, shiftMonth, today, weekOf } from "@/li
 import { calendarSlotMinutes, drawRange, edgeSide, formatCalendarTime, formatClock, formatRange, inkOn, moveRange, pointerMinutes, resizeRange } from "@/lib/calendar-slot";
 import { conflictsFrom, describeConflict, type Conflict } from "@/lib/conflicts";
 import { downloadDaySheet } from "@/lib/day-sheet";
-import { agendaDays, CALENDAR_VIEWS, rangeLabel, SCHEDULE_DAYS, viewDays, viewStep, type CalendarViewKind } from "@/lib/calendar-views";
+import { agendaDays, CALENDAR_VIEWS, rangeLabel, SCHEDULE_DAYS, slideWay, swipeTurn, viewDays, viewStep, type CalendarViewKind } from "@/lib/calendar-views";
 import { UNASSIGNED_COLOR } from "@/lib/palette";
 import { barberChoice, soloBarber } from "@/lib/solo";
 import { useConfirm } from "./confirm-sheet";
@@ -132,6 +132,29 @@ function formatHour(h: number): string {
   return formatClock(`${h}:00`);
 }
 
+/**
+ * Slides a part of the calendar in from the side when its dates change.
+ * The key says which dates show. A new group (another view) or a hold (a booking
+ * being dragged across days) changes the dates with no slide.
+ */
+function useSlide(key: string, group: string, hold?: () => boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const last = useRef({ key, group });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { key, group };
+    const el = ref.current;
+    if (!el) return;
+    const way = was.group === group && !hold?.() ? slideWay(was.key, key) : "";
+    el.removeAttribute("data-slide");
+    if (way === "") return;
+    // Reading the width makes the browser start the slide again from the first frame.
+    void el.offsetWidth;
+    el.setAttribute("data-slide", way);
+  }, [key, group]);
+  return ref;
+}
+
 export function CalendarView() {
   const {
     calendarAppointments, calendarBlocked, calendarDate, setCalendarDate,
@@ -169,7 +192,7 @@ export function CalendarView() {
   };
   const [nowMinutes, setNowMinutes] = useState(minutesNow);
   const scroller = useRef<HTMLDivElement>(null);
-  const swipeFrom = useRef<{ x: number; y: number } | null>(null);
+  const swipeFrom = useRef<{ x: number; y: number; left: number; max: number } | null>(null);
 
   const dateObj = parseDate(calendarDate);
   const todayStr = today();
@@ -182,6 +205,31 @@ export function CalendarView() {
   const days = viewDays(calendarView, calendarDate);
   const manyDays = calendarView === "3day" || calendarView === "week";
   const step = viewStep(calendarView);
+  // The days slide in from the side they came from. A change of view does not slide.
+  const bodySlide = useSlide(days[0] ?? calendarDate, calendarView, () => drag.current?.active === true);
+  const headSlide = useSlide(monthShown ?? weekOf(calendarDate)[0] ?? calendarDate, monthShown === null ? "week" : "month");
+  /** Touch handlers that turn a sideways swipe into a step forward (1) or back (-1). */
+  const swipeOn = (turn: (way: 1 | -1) => void) => ({
+    onTouchStart: (e: TouchEvent) => {
+      const t = e.touches.length === 1 ? e.touches[0] : undefined;
+      const box = e.currentTarget as HTMLElement;
+      swipeFrom.current = t ? { x: t.clientX, y: t.clientY, left: box.scrollLeft, max: box.scrollWidth - box.clientWidth } : null;
+    },
+    // A second finger, or a booking being dragged, is not a swipe.
+    onTouchMove: (e: TouchEvent) => { if (e.touches.length > 1 || drag.current?.active) swipeFrom.current = null; },
+    onTouchCancel: () => { swipeFrom.current = null; },
+    onTouchEnd: (e: TouchEvent) => {
+      const from = swipeFrom.current;
+      swipeFrom.current = null;
+      const to = e.changedTouches[0];
+      if (from === null || to === undefined || drag.current?.active) return;
+      const way = swipeTurn(to.clientX - from.x, to.clientY - from.y, {
+        startX: from.x, width: window.innerWidth, scrollLeft: from.left, scrollMax: from.max,
+      });
+      if (way !== 0) turn(way);
+    },
+  });
+  const swipeDays = swipeOn((way) => shiftDay(way * step));
   const ViewIcon = VIEW_ICONS[calendarView];
   const chooseView = (view: CalendarViewKind) => {
     setCalendarView(view);
@@ -729,34 +777,27 @@ export function CalendarView() {
           </div>
         </div>
 
-        <div id="calendar-month" className={cn("pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
+        <div id="calendar-month" className={cn("overflow-x-clip pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
           <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground" aria-hidden="true">
             {DAY_LETTERS.map((letter, index) => <span key={index} className="py-1">{letter}</span>)}
           </div>
-          {monthShown === null ? (
-            <div
-              className="grid grid-cols-7"
-              onTouchStart={(e) => { const t = e.touches[0]; swipeFrom.current = t ? { x: t.clientX, y: t.clientY } : null; }}
-              onTouchEnd={(e) => {
-                const from = swipeFrom.current;
-                swipeFrom.current = null;
-                const to = e.changedTouches[0];
-                if (from === null || to === undefined) return;
-                const dx = to.clientX - from.x;
-                // A mostly up-and-down drag is a scroll, not a swipe.
-                if (Math.abs(dx) < 48 || Math.abs(to.clientY - from.y) > Math.abs(dx)) return;
-                shiftDay(dx < 0 ? 7 : -7);
-              }}
-            >
-              {weekOf(calendarDate).map((date) => dayButton(date))}
-            </div>
-          ) : (
+          <div ref={headSlide}>
+            {monthShown === null ? (
+              <div className="grid grid-cols-7" {...swipeOn((way) => shiftDay(way * 7))}>
+                {weekOf(calendarDate).map((date) => dayButton(date))}
+              </div>
+            ) : (
+              <div {...swipeOn((way) => setMonthShown(shiftMonth(monthShown, way)))}>
+                {monthGrid(monthShown).map((week) => (
+                  <div key={week[0]} className="grid grid-cols-7">
+                    {week.map((date) => dayButton(date, date.slice(0, 7) !== monthShown.slice(0, 7)))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          {monthShown !== null && (
             <>
-              {monthGrid(monthShown).map((week) => (
-                <div key={week[0]} className="grid grid-cols-7">
-                  {week.map((date) => dayButton(date, date.slice(0, 7) !== monthShown.slice(0, 7)))}
-                </div>
-              ))}
               <div className="flex items-center justify-between pt-1">
                 <button type="button" aria-label="Previous month" onClick={() => setMonthShown(shiftMonth(monthShown, -1))} className="flex h-11 w-11 items-center justify-center rounded-full active:bg-muted">
                   <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
@@ -865,7 +906,9 @@ export function CalendarView() {
       )}
 
       {calendarView === "schedule" ? (
-      <div ref={scroller} className={cn(UNDER_HEAD, "isolate min-h-0 min-w-0 flex-1 overflow-y-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0}>
+      <div ref={scroller} className={cn(UNDER_HEAD, "isolate min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0} {...swipeDays}>
+        <div className="overflow-x-clip">
+        <div ref={bodySlide}>
         {agenda.length === 0 ? (
           <p className="px-4 py-12 text-center text-muted-foreground">
             {isToday ? `No bookings in the next ${SCHEDULE_DAYS} days.` : `No bookings in these ${SCHEDULE_DAYS} days.`}
@@ -935,9 +978,11 @@ export function CalendarView() {
             })}
           </ul>
         )}
+        </div>
+        </div>
       </div>
       ) : (
-      <div ref={scroller} className={cn(UNDER_HEAD, "isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0}>
+      <div ref={scroller} className={cn(UNDER_HEAD, "isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0} {...swipeDays}>
         {/* Hour labels. Each one sits on its line. */}
         <div className={cn("sticky left-0 z-40 h-max min-h-full w-14 flex-shrink-0 bg-card/95 backdrop-blur-sm md:bg-card md:backdrop-blur-none", UNDER_BARS)}>
           {showHead && <div className={cn("glass-row sticky top-0 z-10 md:bg-background", manyDays ? "h-14" : "h-9", stripIsHead && "hidden md:block")} />}
@@ -953,7 +998,9 @@ export function CalendarView() {
           <div className={END_ROOM} />
         </div>
 
-        <div className="flex h-max min-h-full flex-1">
+        {/* The outer box cuts off the days while they slide, so the page does not grow sideways. */}
+        <div className="flex h-max min-h-full flex-1 overflow-x-clip">
+        <div ref={bodySlide} className="flex min-h-full flex-1">
           {columns.map((column, index) => (
             <div key={column.key} className={cn("flex flex-1 flex-col border-l border-border/70", UNDER_BARS, manyDays ? "min-w-0 basis-0 md:min-w-[110px]" : "min-w-[9.5rem] md:min-w-[180px]")}>
               {manyDays && (
@@ -1115,6 +1162,7 @@ export function CalendarView() {
               <div className={END_ROOM} />
             </div>
           ))}
+        </div>
         </div>
       </div>
       )}

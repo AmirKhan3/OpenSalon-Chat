@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agendaDays, CALENDAR_VIEWS, parseView, rangeLabel, SCHEDULE_DAYS, viewDays, viewStep } from "./calendar-views.ts";
+import { agendaDays, CALENDAR_VIEWS, parseView, rangeLabel, SCHEDULE_DAYS, slideWay, swipeTurn, viewDays, viewStep } from "./calendar-views.ts";
 
 test("the calendar offers schedule, day, 3 days and week", () => {
   assert.deepEqual(CALENDAR_VIEWS.map((v) => v.label), ["Schedule", "Day", "3 days", "Week"]);
@@ -66,4 +66,36 @@ test("the schedule list groups by day, in time order, and skips empty days", () 
 
 test("the schedule list is empty when nothing is booked", () => {
   assert.deepEqual(agendaDays(["2026-11-27"], [], []), []);
+});
+
+test("a long sideways swipe turns the calendar", () => {
+  assert.equal(swipeTurn(-80, 5), 1);
+  assert.equal(swipeTurn(80, -5), -1);
+});
+
+test("a short or mostly up-and-down drag does not turn it", () => {
+  assert.equal(swipeTurn(-40, 0), 0);
+  assert.equal(swipeTurn(-80, 60), 0);
+  assert.equal(swipeTurn(0, 200), 0);
+  assert.equal(swipeTurn(Number.NaN, 0), 0);
+});
+
+test("a swipe from the screen edge is left to the phone", () => {
+  assert.equal(swipeTurn(120, 0, { startX: 10, width: 390 }), 0);
+  assert.equal(swipeTurn(-120, 0, { startX: 380, width: 390 }), 0);
+  assert.equal(swipeTurn(120, 0, { startX: 60, width: 390 }), -1);
+});
+
+test("a timeline that can scroll sideways scrolls before it turns", () => {
+  assert.equal(swipeTurn(-120, 0, { scrollLeft: 0, scrollMax: 200 }), 0);
+  assert.equal(swipeTurn(-120, 0, { scrollLeft: 200, scrollMax: 200 }), 1);
+  assert.equal(swipeTurn(120, 0, { scrollLeft: 100, scrollMax: 200 }), 0);
+  assert.equal(swipeTurn(120, 0, { scrollLeft: 0, scrollMax: 200 }), -1);
+});
+
+test("the slide follows the way the dates moved", () => {
+  assert.equal(slideWay("2026-03-03", "2026-03-04"), "next");
+  assert.equal(slideWay("2026-03-03", "2026-02-24"), "prev");
+  assert.equal(slideWay("2026-03-03", "2026-03-03"), "");
+  assert.equal(slideWay("", "2026-03-03"), "");
 });

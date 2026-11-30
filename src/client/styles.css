@@ -795,3 +795,17 @@ html.app-locked [role="button"] {
   .hint-in .hint-letter { animation: none; }
   .hint-out { display: none; }
 }
+
+/* The calendar's days, and the weeks and months of its header, slide in from the side they came from. */
+[data-slide="next"] { animation: slide-next 280ms var(--ease-drawer); }
+[data-slide="prev"] { animation: slide-prev 280ms var(--ease-drawer); }
+@keyframes slide-next {
+  from { transform: translateX(28%); opacity: 0; }
+}
+@keyframes slide-prev {
+  from { transform: translateX(-28%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slide="next"],
+  [data-slide="prev"] { animation: sheet-fade-in 150ms var(--ease-out); }
+}
