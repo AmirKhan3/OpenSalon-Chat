@@ -695,7 +695,7 @@ export function CalendarView() {
       <p className="sr-only" aria-live="polite" aria-atomic="true">{shownLabel}</p>
 
       {/* Phones: the month, a jump to today, and a week to tap through. */}
-      <div ref={headBox} className="glass-head relative z-50 shrink-0 md:hidden">
+      <div ref={headBox} className="glass-bar relative z-50 shrink-0 md:hidden">
         <div className="flex items-center gap-1 px-2 pt-2">
           <h1 className="min-w-0 flex-1">
             <button
