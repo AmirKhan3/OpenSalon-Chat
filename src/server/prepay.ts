@@ -345,14 +345,30 @@ export async function closePrepayPaidAtShop(id: number): Promise<boolean> {
   const row = await get<{ status: string; prepay_amount: number; prepay_status: string; stripe_session_id: string | null }>(
     "SELECT status, prepay_amount, prepay_status, stripe_session_id FROM appointments WHERE id = ?", [id]);
   if (!row || row.prepay_status !== "due") return false;
-  if ((await amountDue(id)) >= Number(row.prepay_amount)) return false;
+  if ((await amountDue(id)) >= Number(row.prepay_amount)) {
+    // Part of the price was paid. A booking that was waiting for its pre-pay has money on it now,
+    // so it must not be cancelled when the hold runs out. The pay link stays open.
+    if (row.status === "pending") {
+      await run("UPDATE appointments SET status = 'confirmed', hold_expires_at = NULL, updated_at = utc_now() WHERE id = ?", [id]);
+      await note(id, "Money was taken at the shop, so the booking is confirmed. The pre-pay link is still open.");
+    }
+    return false;
+  }
   // A booking that was waiting for its pre-pay is confirmed: it has money on it now.
   await run(
     "UPDATE appointments SET prepay_status = 'void', hold_expires_at = NULL, status = CASE WHEN status = 'pending' THEN 'confirmed' ELSE status END, updated_at = utc_now() WHERE id = ?",
     [id]);
   const stripe = getStripe();
-  if (stripe && row.stripe_session_id) await stripe.expireCheckoutSession(row.stripe_session_id).catch(() => undefined);
-  await note(id, `Paid at the shop, so the pre-pay of ${money(row.prepay_amount)} is no longer asked for. The pay link was closed.`);
+  let closed = true;
+  if (stripe && row.stripe_session_id) {
+    await stripe.expireCheckoutSession(row.stripe_session_id).catch((err: unknown) => {
+      closed = false;
+      console.error("The pre-pay link could not be closed:", err instanceof Error ? err.message : err);
+    });
+  }
+  await note(id, closed
+    ? `Paid at the shop, so the pre-pay of ${money(row.prepay_amount)} is no longer asked for. The pay link was closed.`
+    : `Paid at the shop, so the pre-pay of ${money(row.prepay_amount)} is no longer asked for. The pay link could not be closed. If the client pays it, refund it in Stripe.`);
   return true;
 }
 

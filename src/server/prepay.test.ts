@@ -30,7 +30,8 @@ const fake = {
   refunds: [] as { intent: string; appointmentId: number }[],
   failCheckout: false,
   failRefund: false,
-  reset() { this.sessions = []; this.expired = []; this.refunds = []; this.failCheckout = false; this.failRefund = false; },
+  failExpire: false,
+  reset() { this.sessions = []; this.expired = []; this.refunds = []; this.failCheckout = false; this.failRefund = false; this.failExpire = false; },
 };
 
 beforeEach(async () => {
@@ -46,7 +47,10 @@ beforeEach(async () => {
       fake.sessions.push(session);
       return { id, url: session.url };
     },
-    async expireCheckoutSession(id) { fake.expired.push(id); },
+    async expireCheckoutSession(id) {
+      if (fake.failExpire) throw new Error("Stripe is down");
+      fake.expired.push(id);
+    },
     async refund(intent, appointmentId) {
       if (fake.failRefund) throw new Error("Stripe is down");
       fake.refunds.push({ intent, appointmentId });
@@ -550,6 +554,30 @@ test("pre-pay for everyone: paid in full at the shop confirms the booking and cl
   minutesLater(40);
   await releaseExpiredHolds();
   assert.equal((await view(tokenOf(r))).status, "confirmed");
+});
+
+test("pre-pay for everyone: a part payment at the shop confirms the booking, so it is not cancelled with money on it", async () => {
+  await usePrepay();
+  const r = await book();
+  assert.equal(r.body.booking.status, "pending");
+  assert.equal((await payShop(10)).status, 201);
+  const booking = await view(tokenOf(r));
+  assert.equal(booking.status, "confirmed");
+  assert.equal(booking.prepay.status, "due");
+  assert.deepEqual(fake.expired, []);
+  minutesLater(40);
+  await releaseExpiredHolds();
+  assert.equal((await view(tokenOf(r))).status, "confirmed");
+  assert.match(await notes(), /booking is confirmed/);
+});
+
+test("when the pay link cannot be closed, the payment is still saved and the note says to refund", async () => {
+  await useOptional();
+  const r = await book({ prepay: true });
+  fake.failExpire = true;
+  assert.equal((await payShop(35)).status, 201);
+  assert.equal((await view(tokenOf(r))).prepay.status, "void");
+  assert.match(await notes(), /could not be closed/);
 });
 
 test("pre-pay for everyone: asking not to pre-pay changes nothing", async () => {
