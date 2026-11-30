@@ -409,7 +409,8 @@
   gap: 0.75rem;
   min-height: 2.75rem;
   & > :first-child {
-    width: 4.5rem;
+    /* A page with longer labels sets --field-label. */
+    width: var(--field-label, 4.5rem);
     flex-shrink: 0;
     font-size: 0.875rem;
     font-weight: 500;
@@ -436,10 +437,10 @@
   color: var(--foreground);
 }
 
-/* The app's name as a logo: Britney Bold. Used on Home and in the side menu only. */
+/* The app's name as a logo: Telma Regular. Used on Home and in the side menu only. */
 @utility font-logo {
-  font-family: "Britney", "Allo", system-ui, sans-serif;
-  font-weight: 700;
+  font-family: "Telma", "Allo", system-ui, sans-serif;
+  font-weight: 400;
   font-variation-settings: normal;
   letter-spacing: 0;
 }
@@ -543,18 +544,18 @@
 
 /* The staff app fills the screen and scrolls inside itself, so the page behind it must not move or bounce.
    The client booking page does not use this: it scrolls like a normal page. */
-html.app-locked,
-html.app-locked body {
+html.app-locked:not(.page-scrolls),
+html.app-locked:not(.page-scrolls) body {
   overflow: hidden;
   overscroll-behavior: none;
 }
 /* Phones: the app runs this far past the top and bottom edge of the screen.
    iPhone Safari draws the page behind the status bar and behind its own bar, so pages scroll through there. */
 @media (max-width: 767.98px) {
-  html.app-locked { --bleed: 8rem; }
+  html.app-locked:not(.page-scrolls) { --bleed: 8rem; }
 }
 @media print {
-  html.app-locked { --bleed: 0rem; }
+  html.app-locked, html.app-locked:not(.page-scrolls) { --bleed: 0rem; }
 }
 /* A phone waits after each tap to see if a second tap follows (double-tap to zoom), and two quick taps zoom the page.
    The app has nothing to zoom, so turn that off. Taps answer at once. Scrolling and pinching still work. */
@@ -565,9 +566,12 @@ html.app-locked a,
 html.app-locked [role="button"] {
   touch-action: manipulation;
 }
+/* Paper: every page prints in full. These must outweigh the lock above. */
 @media print {
   html.app-locked,
-  html.app-locked body {
+  html.app-locked body,
+  html.app-locked:not(.page-scrolls),
+  html.app-locked:not(.page-scrolls) body {
     overflow: visible;
   }
 }

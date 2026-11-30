@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ComputerDesktopIcon, MoonIcon, SunIcon } from "@heroicons/react/24/outline";
+import type { ComponentChildren } from "preact";
+import { ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ChevronDownIcon, ComputerDesktopIcon, MoonIcon, SunIcon } from "@heroicons/react/24/outline";
 import { api } from "../api";
 import { useApp } from "../context";
 import type { BlockRule } from "../types";
 import { useConfirm } from "./confirm-sheet";
 import { barberChoice, soloBarber } from "@/lib/solo";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { FormSkeleton, LinesSkeleton } from "./skeletons";
 import { nextChoice } from "@/lib/reply";
@@ -38,13 +38,61 @@ interface SmsInfo { provider: string; connected: boolean; from_number: string; w
 interface SettingsReply { settings: ShopSettings; stripe_connected: boolean; sms: SmsInfo }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SLOT_STEPS = [10, 15, 20, 30, 45, 60];
 const NOTICES: [number, string][] = [
   [0, "No notice"], [30, "30 minutes"], [60, "1 hour"], [120, "2 hours"], [240, "4 hours"],
   [720, "12 hours"], [1440, "1 day"], [2880, "2 days"],
 ];
-const selectClass =
-  "h-11 w-full rounded-xl border border-input bg-card px-3.5 text-base focus:outline-none md:text-sm focus:ring-2 focus:ring-ring";
+/** How a pill answers a tap or the keyboard. */
+const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const PRESS = `transition-colors hover:bg-foreground/10 ${FOCUS}`;
+/** A text or number box as a soft pill. Phones get 16px text, so iPhone does not zoom in on it. */
+const BOX = `field-pill max-md:text-base! placeholder:font-normal placeholder:text-muted-foreground ${FOCUS}`;
+/** One of the two times that share a pill. */
+/* No clock icon: with it, a narrow phone cuts off AM and PM. */
+const TIME = "h-11 min-w-0 flex-1 bg-transparent px-1.5 [&::-webkit-calendar-picker-indicator]:hidden text-center text-[0.9375rem] font-medium tabular-nums focus:outline-none max-md:text-base!";
+/** A quiet button: a soft fill and no border. */
+const QUIET = "border-transparent bg-muted shadow-none hover:bg-foreground/10";
+const TITLE = "text-lg font-medium tracking-tight";
+const ROWS = "mt-4 space-y-2.5 [--field-label:7.5rem]";
+const HINT = "mt-1.5 text-xs text-muted-foreground md:pl-[calc(var(--field-label)+0.75rem)]";
+
+/** One setting: its name on the left, its control in a soft pill on the right, and a short note under it. */
+function Row({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: ComponentChildren; children: ComponentChildren }) {
+  return (
+    <div>
+      <div className="field-row">
+        <label htmlFor={htmlFor}>{label}</label>
+        <div>{children}</div>
+      </div>
+      {hint && <p className={HINT}>{hint}</p>}
+    </div>
+  );
+}
+
+/** A list to choose from, as a pill with an arrow. */
+function Pick({ id, value, onChange, children }: { id: string; value: string | number; onChange: (value: string) => void; children: ComponentChildren }) {
+  return (
+    <span className="relative block">
+      <select id={id} className={cn("field-pill appearance-none pr-9 max-md:text-base!", PRESS)} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+        {children}
+      </select>
+      <ChevronDownIcon className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+    </span>
+  );
+}
+
+/** Two times in one pill: from, then to. */
+function TimeRange({ from, to, fromLabel, toLabel, onFrom, onTo }: { from: string; to: string; fromLabel: string; toLabel: string; onFrom: (v: string) => void; onTo: (v: string) => void }) {
+  return (
+    <span className="field-pill gap-0 px-0 focus-within:ring-2 focus-within:ring-ring">
+      <input type="time" className={TIME} aria-label={fromLabel} value={from} onInput={(e) => onFrom(e.currentTarget.value)} />
+      <span className="h-4 w-px shrink-0 bg-foreground/15" aria-hidden="true" />
+      <input type="time" className={TIME} aria-label={toLabel} value={to} onInput={(e) => onTo(e.currentTarget.value)} />
+    </span>
+  );
+}
 
 const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
@@ -64,8 +112,8 @@ function Appearance() {
   const pick = (next: ThemeChoice) => { setChoice(next); saveTheme(next); };
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Appearance</CardTitle></CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-3 p-5">
+        <h2 className={TITLE}>Appearance</h2>
         <div
           role="radiogroup" aria-label="Colors" className="grid max-w-sm grid-cols-3 gap-1 rounded-2xl bg-muted p-1"
           onKeyDown={(e) => {
@@ -207,171 +255,162 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Shop</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="shop-name">Shop name</Label>
-            <Input id="shop-name" value={settings.shop_name} maxLength={100} onInput={(e: Event) => set({ shop_name: val(e) })} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="shop-address">Address</Label>
-            <Input id="shop-address" value={settings.address} maxLength={300} onInput={(e: Event) => set({ address: val(e) })} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="shop-access">How to get in</Label>
-            <Input id="shop-access" value={settings.access_instructions} maxLength={500} placeholder="Park in the back. Ring the bell at the side door."
-              onInput={(e: Event) => set({ access_instructions: val(e) })} />
-            <p className="text-xs text-muted-foreground">Parking, door code, which floor. Automatic texts can include it.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="shop-timezone">Time zone</Label>
-            <Input id="shop-timezone" list="timezones" value={settings.timezone} onInput={(e: Event) => set({ timezone: val(e) })} />
-            <datalist id="timezones">{zones.map((z) => <option key={z} value={z} />)}</datalist>
-            <p className="text-xs text-muted-foreground">All booking times use this time zone. Example: America/New_York.</p>
+        <CardContent className="p-5 md:p-6">
+          <h2 className={TITLE}>Shop</h2>
+          <div className={ROWS}>
+            <Row label="Shop name" htmlFor="shop-name">
+              <input id="shop-name" className={BOX} value={settings.shop_name} maxLength={100} onInput={(e) => set({ shop_name: val(e) })} />
+            </Row>
+            <Row label="Address" htmlFor="shop-address">
+              <input id="shop-address" className={BOX} value={settings.address} maxLength={300} onInput={(e) => set({ address: val(e) })} />
+            </Row>
+            <Row label="How to get in" htmlFor="shop-access" hint="Parking, door code, which floor. Automatic texts can include it.">
+              <input id="shop-access" className={BOX} value={settings.access_instructions} maxLength={500} placeholder="Park in the back. Ring the bell at the side door."
+                onInput={(e) => set({ access_instructions: val(e) })} />
+            </Row>
+            <Row label="Time zone" htmlFor="shop-timezone" hint="All booking times use this time zone. Example: America/New_York.">
+              <input id="shop-timezone" className={BOX} list="timezones" value={settings.timezone} onInput={(e) => set({ timezone: val(e) })} />
+              <datalist id="timezones">{zones.map((z) => <option key={z} value={z} />)}</datalist>
+            </Row>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Opening hours</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          {DAYS.map((day, i) => {
-            const d = settings.hours[i];
-            return (
-              <div key={day} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label className="flex min-h-11 w-32 items-center gap-2 text-sm font-medium">
-                  <input type="checkbox" className="h-5 w-5 accent-primary md:h-4 md:w-4" checked={!d.closed} onChange={(e) => setDay(i, { closed: !e.currentTarget.checked })} />
-                  {day}
-                </label>
-                {d.closed ? (
-                  <span className="text-sm text-muted-foreground">Closed</span>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <Input type="time" className="w-32" aria-label={`${day} opens`} value={d.open} onInput={(e: Event) => setDay(i, { open: val(e) })} />
-                    <span className="text-sm text-muted-foreground">to</span>
-                    <Input type="time" className="w-32" aria-label={`${day} closes`} value={d.close} onInput={(e: Event) => setDay(i, { close: val(e) })} />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <CardContent className="p-5 md:p-6">
+          <h2 className={TITLE}>Opening hours</h2>
+          <div className="mt-4 space-y-2.5">
+            {DAYS.map((day, i) => {
+              const d = settings.hours[i];
+              return (
+                <div key={day} className="field-row [--field-label:4.75rem] md:[--field-label:7.5rem]">
+                  <label className="flex min-h-11 items-center gap-2">
+                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary md:h-4 md:w-4" checked={!d.closed} onChange={(e) => setDay(i, { closed: !e.currentTarget.checked })} />
+                    {/* Phones: the short name, so both times fit on the line. */}
+                    <span className="md:hidden" aria-hidden="true">{DAY_SHORT[i]}</span>
+                    <span className="max-md:sr-only">{day}</span>
+                  </label>
+                  {d.closed ? (
+                    <span className="field-pill font-normal text-muted-foreground">Closed</span>
+                  ) : (
+                    <TimeRange
+                      from={d.open} to={d.close} fromLabel={`${day} opens`} toLabel={`${day} closes`}
+                      onFrom={(open) => setDay(i, { open })} onTo={(close) => setDay(i, { close })}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Online booking</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="slot-step">Times start every</Label>
-            <select id="slot-step" className={selectClass} value={settings.slot_step} onChange={(e) => set({ slot_step: Number(e.currentTarget.value) })}>
-              {stepOptions.map((m) => <option key={m} value={m}>{m} minutes</option>)}
-            </select>
+        <CardContent className="p-5 md:p-6">
+          <h2 className={TITLE}>Online booking</h2>
+          <div className={ROWS}>
+            <Row label="Times start every" htmlFor="slot-step">
+              <Pick id="slot-step" value={settings.slot_step} onChange={(v) => set({ slot_step: Number(v) })}>
+                {stepOptions.map((m) => <option key={m} value={m}>{m} minutes</option>)}
+              </Pick>
+            </Row>
+            <Row label="Minimum notice" htmlFor="min-notice">
+              <Pick id="min-notice" value={settings.min_notice} onChange={(v) => set({ min_notice: Number(v) })}>
+                {noticeOptions.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+              </Pick>
+            </Row>
+            <Row label="Days ahead" htmlFor="booking-window" hint="Clients can book from the minimum notice up to this many days ahead.">
+              <input
+                id="booking-window" className={BOX} type="number" inputMode="numeric" min={1} max={365} value={settings.booking_window_days}
+                onInput={(e) => set({ booking_window_days: Math.round(Number(val(e))) })}
+              />
+            </Row>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="min-notice">Minimum notice</Label>
-            <select id="min-notice" className={selectClass} value={settings.min_notice} onChange={(e) => set({ min_notice: Number(e.currentTarget.value) })}>
-              {noticeOptions.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="booking-window">Days ahead</Label>
-            <Input
-              id="booking-window" type="number" min={1} max={365} value={settings.booking_window_days}
-              onInput={(e: Event) => set({ booking_window_days: Math.round(Number(val(e))) })}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground sm:col-span-3">
-            Clients can book from the minimum notice up to this many days ahead.
-          </p>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Pre-pay</CardTitle></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
+        <CardContent className="p-5 md:p-6">
+          <h2 className={TITLE}>Pre-pay</h2>
           {!stripeConnected && (
-            <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground sm:col-span-2">
+            <p className="mt-4 rounded-[0.875rem] bg-muted p-3.5 text-sm text-muted-foreground">
               Stripe is not connected, so clients do not pre-pay and bookings are confirmed at once.
               Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on the server to turn this on.
             </p>
           )}
-          <div className="space-y-1.5">
-            <Label htmlFor="prepay-mode">Clients pre-pay</Label>
-            <select id="prepay-mode" className={selectClass} value={settings.prepay_mode}
-              onChange={(e) => set({ prepay_mode: e.currentTarget.value as ShopSettings["prepay_mode"] })}>
-              <option value="none">Nothing</option>
-              <option value="fixed">A fixed amount</option>
-              <option value="percent">A percent of the price</option>
-              <option value="full">The full price</option>
-            </select>
-          </div>
-          {settings.prepay_mode === "fixed" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="prepay-amount">Amount ($)</Label>
-              <Input id="prepay-amount" type="number" min={0.5} max={10000} step={0.01} value={settings.prepay_amount}
-                onInput={(e: Event) => set({ prepay_amount: Number(val(e)) })} />
-            </div>
-          )}
-          {settings.prepay_mode === "percent" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="prepay-percent">Percent (%)</Label>
-              <Input id="prepay-percent" type="number" min={1} max={100} value={settings.prepay_percent}
-                onInput={(e: Event) => set({ prepay_percent: Math.round(Number(val(e))) })} />
-            </div>
-          )}
-          {settings.prepay_mode !== "none" && (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="prepay-who">Who pre-pays</Label>
-                <select id="prepay-who" className={selectClass} value={settings.prepay_optional ? "choice" : "all"}
-                  onChange={(e) => set({ prepay_optional: e.currentTarget.value === "choice" })}>
-                  <option value="all">Every client must pre-pay</option>
-                  <option value="choice">Clients can choose</option>
-                </select>
-                <p className="text-xs text-muted-foreground">
-                  {settings.prepay_optional
+          <div className={ROWS}>
+            <Row label="Clients pre-pay" htmlFor="prepay-mode">
+              <Pick id="prepay-mode" value={settings.prepay_mode} onChange={(v) => set({ prepay_mode: v as ShopSettings["prepay_mode"] })}>
+                <option value="none">Nothing</option>
+                <option value="fixed">A fixed amount</option>
+                <option value="percent">A percent of the price</option>
+                <option value="full">The full price</option>
+              </Pick>
+            </Row>
+            {settings.prepay_mode === "fixed" && (
+              <Row label="Amount ($)" htmlFor="prepay-amount">
+                <input id="prepay-amount" className={BOX} type="number" inputMode="decimal" min={0.5} max={10000} step={0.01} value={settings.prepay_amount}
+                  onInput={(e) => set({ prepay_amount: Number(val(e)) })} />
+              </Row>
+            )}
+            {settings.prepay_mode === "percent" && (
+              <Row label="Percent (%)" htmlFor="prepay-percent">
+                <input id="prepay-percent" className={BOX} type="number" inputMode="numeric" min={1} max={100} value={settings.prepay_percent}
+                  onInput={(e) => set({ prepay_percent: Math.round(Number(val(e))) })} />
+              </Row>
+            )}
+            {settings.prepay_mode !== "none" && (
+              <>
+                <Row
+                  label="Who pre-pays" htmlFor="prepay-who"
+                  hint={settings.prepay_optional
                     ? "A client can pre-pay or pay at the shop. The visit is booked either way."
                     : "A visit is not booked until the client pays."}
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="refund-window">Refund window (hours)</Label>
-                <Input id="refund-window" type="number" min={0} max={720} value={settings.refund_window_hours}
-                  onInput={(e: Event) => set({ refund_window_hours: Math.round(Number(val(e))) })} />
-                <p className="text-xs text-muted-foreground">A client who cancels at least this long before the visit gets the pre-pay back.</p>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="hold-minutes">Hold time (minutes)</Label>
-                <Input id="hold-minutes" type="number" min={30} max={1380} value={settings.hold_minutes}
-                  onInput={(e: Event) => set({ hold_minutes: Math.round(Number(val(e))) })} />
-                <p className="text-xs text-muted-foreground">{settings.prepay_optional ? "The pay link works this long. After that the client pays at the shop." : "We hold the time this long while the client pays."} At least 30 minutes.</p>
-              </div>
-            </>
-          )}
+                >
+                  <Pick id="prepay-who" value={settings.prepay_optional ? "choice" : "all"} onChange={(v) => set({ prepay_optional: v === "choice" })}>
+                    <option value="all">Every client must pre-pay</option>
+                    <option value="choice">Clients can choose</option>
+                  </Pick>
+                </Row>
+                <Row label="Refund window (hours)" htmlFor="refund-window" hint="A client who cancels at least this long before the visit gets the pre-pay back.">
+                  <input id="refund-window" className={BOX} type="number" inputMode="numeric" min={0} max={720} value={settings.refund_window_hours}
+                    onInput={(e) => set({ refund_window_hours: Math.round(Number(val(e))) })} />
+                </Row>
+                <Row
+                  label="Hold time (minutes)" htmlFor="hold-minutes"
+                  hint={`${settings.prepay_optional ? "The pay link works this long. After that the client pays at the shop." : "We hold the time this long while the client pays."} At least 30 minutes.`}
+                >
+                  <input id="hold-minutes" className={BOX} type="number" inputMode="numeric" min={30} max={1380} value={settings.hold_minutes}
+                    onInput={(e) => set({ hold_minutes: Math.round(Number(val(e))) })} />
+                </Row>
+              </>
+            )}
+          </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Assistant</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="agent-name">Name</Label>
-            <Input id="agent-name" className="max-w-xs" value={settings.agent_name} maxLength={30} onInput={(e: Event) => set({ agent_name: val(e) })} />
-          </div>
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" className="h-5 w-5 accent-primary md:h-4 md:w-4" checked={settings.sign_messages} onChange={(e) => set({ sign_messages: e.currentTarget.checked })} />
-            Sign the assistant's messages to clients, like "- {settings.agent_name.trim() || "Tolly"}"
-          </label>
-          <div className="space-y-1.5">
-            <Label htmlFor="agent-instructions">Extra instructions</Label>
-            <textarea
-              id="agent-instructions" rows={4} maxLength={2000} value={settings.agent_instructions}
-              onInput={(e) => set({ agent_instructions: e.currentTarget.value })}
-              className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-            <p className="text-xs text-muted-foreground">
-              Things the assistant should know or do. Example: "Parking is behind the shop. We do not cut kids under 5."
-            </p>
+        <CardContent className="p-5 md:p-6">
+          <h2 className={TITLE}>Assistant</h2>
+          <div className={ROWS}>
+            <Row label="Name" htmlFor="agent-name">
+              <input id="agent-name" className={BOX} value={settings.agent_name} maxLength={30} onInput={(e) => set({ agent_name: val(e) })} />
+            </Row>
+            <label className="flex min-h-11 items-center gap-2.5 text-sm">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-primary md:h-4 md:w-4" checked={settings.sign_messages} onChange={(e) => set({ sign_messages: e.currentTarget.checked })} />
+              <span>Sign the assistant's messages to clients, like "- {settings.agent_name.trim() || "Tolly"}"</span>
+            </label>
+            <div>
+              <label htmlFor="agent-instructions" className="flex min-h-11 items-center text-sm font-medium">Extra instructions</label>
+              <textarea
+                id="agent-instructions" rows={4} maxLength={2000} value={settings.agent_instructions}
+                onInput={(e) => set({ agent_instructions: e.currentTarget.value })}
+                className={cn("block w-full rounded-[0.875rem] bg-muted px-3.5 py-3 text-[0.9375rem] leading-relaxed max-md:text-base", FOCUS)}
+              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Things the assistant should know or do. Example: "Parking is behind the shop. We do not cut kids under 5."
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -383,7 +422,7 @@ export function SettingsPage({ onLogout }: { onLogout?: () => void }) {
       {sms && <Connections sms={sms} stripeConnected={stripeConnected} />}
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={saving}>{saving ? "Saving..." : "Save settings"}</Button>
+        <Button type="submit" className="max-md:min-h-11" disabled={saving}>{saving ? "Saving..." : "Save settings"}</Button>
         {message && <p role="status" className={`text-sm ${message.ok ? "text-muted-foreground" : "text-destructive"}`}>{message.text}</p>}
       </div>
 
@@ -409,14 +448,14 @@ function Connections({ sms, stripeConnected }: { sms: SmsInfo; stripeConnected: 
   };
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Connections</CardTitle></CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        <div className="space-y-2">
-          <p className="font-medium">Texts (SMS)</p>
+      <CardContent className="p-5 text-sm">
+        <h2 className={TITLE}>Connections</h2>
+        <h3 className="mt-4 font-medium">Texts (SMS)</h3>
+        <div className="mt-2 space-y-2.5 [--field-label:7.5rem]">
           {sms.connected ? (
-            <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[8rem_1fr]">
-              <dt className="text-muted-foreground">Provider</dt><dd>{provider || "Connected"}</dd>
-              <dt className="text-muted-foreground">Shop number</dt><dd>{sms.from_number}</dd>
+            <dl className="space-y-2.5">
+              <div className="field-row"><dt>Provider</dt><dd className="field-pill">{provider || "Connected"}</dd></div>
+              <div className="field-row"><dt>Shop number</dt><dd className="field-pill tabular-nums">{sms.from_number}</dd></div>
             </dl>
           ) : (
             <p className="text-muted-foreground">
@@ -425,29 +464,26 @@ function Connections({ sms, stripeConnected }: { sms: SmsInfo; stripeConnected: 
                 : "Texts are off. Set TELNYX_API_KEY and TELNYX_FROM_NUMBER on the server to turn them on."}
             </p>
           )}
-          <div className="space-y-1.5">
-            <Label htmlFor="sms-webhook">Webhook address for incoming texts</Label>
+          <div>
+            <label htmlFor="sms-webhook" className="flex min-h-11 items-center font-medium">Webhook address for incoming texts</label>
             <div className="flex gap-2">
-              <Input id="sms-webhook" readOnly value={sms.webhook_url} onFocus={(e: FocusEvent) => (e.currentTarget as HTMLInputElement).select()} />
-              <Button type="button" variant="outline" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
+              <input id="sms-webhook" className={cn(BOX, "min-w-0 font-normal")} readOnly value={sms.webhook_url} onFocus={(e) => e.currentTarget.select()} />
+              <Button type="button" variant="outline" className={cn(QUIET, "max-md:min-h-11")} onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="mt-1.5 text-xs text-muted-foreground">
               Paste this address at your text provider, as the webhook for incoming messages. It must be an https address that the internet can reach.
             </p>
           </div>
         </div>
-        <div className="space-y-1 border-t pt-4">
-          <p className="font-medium">Payments (Stripe)</p>
-          <p className="text-muted-foreground">
-            {stripeConnected ? "Connected." : "Not connected. Set STRIPE_SECRET_KEY on the server to take pre-pay."}
-          </p>
-        </div>
+        <Separator className="my-5" />
+        <h3 className="font-medium">Payments (Stripe)</h3>
+        <p className="mt-1 text-muted-foreground">
+          {stripeConnected ? "Connected." : "Not connected. Set STRIPE_SECRET_KEY on the server to take pre-pay."}
+        </p>
       </CardContent>
     </Card>
   );
 }
-
-const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** "Weekdays", "Every day", or the day names. */
 function daysText(days: number[]): string {
@@ -511,63 +547,60 @@ function Breaks() {
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Breaks</CardTitle></CardHeader>
-      <CardContent className="space-y-4 text-sm">
+      <CardContent className="space-y-3 p-5 text-sm">
+        <h2 className={TITLE}>Breaks</h2>
         <p className="text-muted-foreground">Time that is closed every week, like lunch. Clients cannot book it.</p>
         {error && <p role="alert" className="text-destructive">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {!rules && !error && <LinesSkeleton count={2} />}
         {rules && rules.length === 0 && !adding && <p className="text-muted-foreground">No breaks yet.</p>}
         {rules?.map((rule) => (
-          <div key={rule.id} className="flex items-center gap-3 border-t pt-3 first:border-t-0 first:pt-0">
+          <div key={rule.id} className="flex items-center gap-2 rounded-[0.875rem] bg-muted py-2 pl-3.5 pr-1.5">
             <div className="min-w-0 flex-1">
               <p className="font-medium">{rule.reason || "Blocked"}</p>
               <p className="text-muted-foreground">
                 {daysText(rule.weekdays)}, {rule.start_time} to {rule.end_time}{!solo && rule.staff_name ? `, ${rule.staff_name}` : ""}{rule.end_date ? `, until ${rule.end_date}` : ""}
               </p>
             </div>
-            <Button type="button" variant="ghost" onClick={() => remove(rule)}>Remove</Button>
+            <Button type="button" variant="ghost" className="shrink-0 max-md:min-h-11" onClick={() => remove(rule)}>Remove</Button>
           </div>
         ))}
         {adding ? (
-          <div className="space-y-3 rounded-xl border p-3">
+          <div className="space-y-2.5 pt-1 [--field-label:4.75rem]">
             {!solo && (
-              <div className="space-y-1.5">
-                <Label htmlFor="break-barber">Barber</Label>
-                <select id="break-barber" className={selectClass} value={picked} onChange={(e) => setPicked(e.currentTarget.value)}>
+              <Row label="Barber" htmlFor="break-barber">
+                <Pick id="break-barber" value={picked} onChange={setPicked}>
                   <option value="">Choose a barber</option>
                   {staffLookup.map((s) => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
-                </select>
-              </div>
+                </Pick>
+              </Row>
             )}
-            <div className="space-y-1.5">
-              <Label htmlFor="break-reason">Name</Label>
-              <Input id="break-reason" value={reason} maxLength={200} onInput={(e: Event) => setReason(val(e))} />
-            </div>
-            <div className="space-y-1.5">
-              <span className="text-sm font-medium">Days</span>
-              <div className="flex flex-wrap gap-2">
+            <Row label="Name" htmlFor="break-reason">
+              <input id="break-reason" className={BOX} value={reason} maxLength={200} onInput={(e) => setReason(val(e))} />
+            </Row>
+            <div className="field-row items-start">
+              <span className="pt-3">Days</span>
+              <div className="flex flex-wrap gap-1.5">
                 {DAY_SHORT.map((name, i) => (
                   <button
                     key={name} type="button" aria-pressed={days.includes(i)} aria-label={DAYS[i]}
-                    className={cn("h-11 min-w-11 rounded-full border px-3 text-sm font-medium", days.includes(i) ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground")}
+                    className={cn("h-11 min-w-11 rounded-full px-3 text-sm font-medium transition-colors", FOCUS, days.includes(i) ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-foreground/10")}
                     onClick={() => toggle(i)}
                   >{name}</button>
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Input type="time" className="w-32" aria-label="Break starts" value={start} onInput={(e: Event) => setStart(val(e))} />
-              <span className="text-muted-foreground">to</span>
-              <Input type="time" className="w-32" aria-label="Break ends" value={end} onInput={(e: Event) => setEnd(val(e))} />
+            <div className="field-row">
+              <span>Time</span>
+              <TimeRange from={start} to={end} fromLabel="Break starts" toLabel="Break ends" onFrom={setStart} onTo={setEnd} />
             </div>
-            <div className="flex gap-2">
-              <Button type="button" disabled={saving} onClick={save}>{saving ? "Saving..." : "Save break"}</Button>
-              <Button type="button" variant="outline" onClick={() => { setAdding(false); setError(null); }}>Cancel</Button>
+            <div className="flex gap-2 pt-1">
+              <Button type="button" className="max-md:min-h-11" disabled={saving} onClick={save}>{saving ? "Saving..." : "Save break"}</Button>
+              <Button type="button" variant="outline" className={cn(QUIET, "max-md:min-h-11")} onClick={() => { setAdding(false); setError(null); }}>Cancel</Button>
             </div>
           </div>
         ) : (
-          <Button type="button" variant="outline" onClick={() => { setAdding(true); setNotice(null); }}>Add a break</Button>
+          <Button type="button" variant="outline" className={cn(QUIET, "max-md:min-h-11")} onClick={() => { setAdding(true); setNotice(null); }}>Add a break</Button>
         )}
         {sheet}
       </CardContent>
@@ -615,8 +648,8 @@ function CalendarLinks() {
 
   return (
     <Card>
-      <CardHeader><CardTitle className="text-base">Calendar on your phone</CardTitle></CardHeader>
-      <CardContent className="space-y-4 text-sm">
+      <CardContent className="space-y-4 p-5 text-sm">
+        <h2 className={TITLE}>Calendar on your phone</h2>
         <p className="text-muted-foreground">
           See your bookings in your own calendar app. The calendar updates by itself. This can take a few hours.
           Anyone with a link can see that barber's bookings, so keep it private.
@@ -625,22 +658,22 @@ function CalendarLinks() {
         {!links && !error && <LinesSkeleton count={2} offset={3} />}
         {links && links.length === 0 && <p className="text-muted-foreground">Add a barber first.</p>}
         {links?.map((link) => (
-          <div key={link.staff_id} className="space-y-2 border-t pt-4 first:border-t-0 first:pt-0">
+          <div key={link.staff_id} className="space-y-2">
             <p className="font-medium">{link.name}</p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => { window.location.href = link.webcal_url; }}>Add to iPhone / Mac Calendar</Button>
-              <Button type="button" variant="outline" onClick={() => copy(link)}>{copied === link.staff_id ? "Copied" : "Copy link for Google"}</Button>
-              {asking !== link.staff_id && <Button type="button" variant="ghost" onClick={() => setAsking(link.staff_id)}>New link</Button>}
+              <Button type="button" variant="outline" className={cn(QUIET, "max-md:min-h-11")} onClick={() => { window.location.href = link.webcal_url; }}>Add to iPhone / Mac Calendar</Button>
+              <Button type="button" variant="outline" className={cn(QUIET, "max-md:min-h-11")} onClick={() => copy(link)}>{copied === link.staff_id ? "Copied" : "Copy link for Google"}</Button>
+              {asking !== link.staff_id && <Button type="button" variant="ghost" className="max-md:min-h-11" onClick={() => setAsking(link.staff_id)}>New link</Button>}
             </div>
             {shown === link.staff_id && (
-              <Input readOnly aria-label={`Calendar link for ${link.name}`} value={link.feed_url} onFocus={(e: FocusEvent) => (e.currentTarget as HTMLInputElement).select()} />
+              <input className={cn(BOX, "font-normal")} readOnly aria-label={`Calendar link for ${link.name}`} value={link.feed_url} onFocus={(e) => e.currentTarget.select()} />
             )}
             {asking === link.staff_id && (
-              <div className="space-y-2 rounded-xl border border-destructive/40 p-3">
+              <div className="space-y-2.5 rounded-[0.875rem] bg-destructive/10 p-3.5">
                 <p>Make a new link for {link.name}? The old link stops working. Calendars that use it will stop updating.</p>
-                <div className="flex gap-2">
-                  <Button type="button" variant="destructive" onClick={() => renew(link)}>Yes, make a new link</Button>
-                  <Button type="button" variant="outline" onClick={() => setAsking(null)}>Keep the old link</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="destructive" className="max-md:min-h-11" onClick={() => renew(link)}>Yes, make a new link</Button>
+                  <Button type="button" variant="outline" className={cn(QUIET, "max-md:min-h-11")} onClick={() => setAsking(null)}>Keep the old link</Button>
                 </div>
               </div>
             )}

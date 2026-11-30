@@ -227,3 +227,12 @@ export function swipeEnd(at: number, width: number, speed: number): boolean {
 export function hasPageHead(view: View): boolean {
   return view !== "calendar" && view !== "assistant" && view !== "inbox";
 }
+
+/**
+ * Phones: on these screens the page itself scrolls, like a normal web page.
+ * iPhone Safari then draws the page behind its own bar and behind the status bar.
+ * The calendar, the Tolly chat and the inbox still scroll inside themselves.
+ */
+export function scrollsWithPage(view: View, isPhone: boolean): boolean {
+  return isPhone && hasPageHead(view);
+}

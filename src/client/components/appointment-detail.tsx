@@ -81,7 +81,7 @@ export function AppointmentDetail() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card>
-            <CardContent className="p-5">
+            <CardContent className="p-5 md:p-6">
               {/* A quiet line of facts, then who the visit is for. */}
               <p className="text-sm text-muted-foreground">
                 {friendlyDate(apt.scheduled_date)} · {formatRange(apt.start_time, apt.end_time)} · {apt.identifier}

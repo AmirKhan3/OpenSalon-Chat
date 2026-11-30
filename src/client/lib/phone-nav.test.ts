@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { backFor, hasPageHead, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
+import { backFor, hasPageHead, boldParts, letterDelays, PHONE_TABS, plainPreview, PROFILE_GROUPS, screenFor, scrollsWithPage, chatHeading, shouldResetScroll, startsNewMoment, swipeEnd, swipeKind, tabFor, tabPill, tidyChatText, tollyHint, tollyHints } from "./phone-nav.ts";
 import { parseRoute } from "../hooks/use-router.ts";
 
 test("the tabs are the assistant, the calendar, the inbox and the profile", () => {
@@ -208,5 +208,16 @@ test("every page with a title row gets the blur at the top, and the three with t
   for (const view of ["calendar", "assistant", "inbox"] as const) assert.equal(hasPageHead(view), false);
   for (const view of ["dashboard", "automations", "appointments", "clients", "staff", "services", "products", "reports", "settings", "profile"] as const) {
     assert.equal(hasPageHead(view), true);
+  }
+});
+
+test("on phones the pages with a title row scroll as the page itself, and never on wide screens", () => {
+  for (const view of ["dashboard", "automations", "appointments", "clients", "staff", "services", "products", "reports", "settings", "profile"] as const) {
+    assert.equal(scrollsWithPage(view, true), true);
+    assert.equal(scrollsWithPage(view, false), false);
+  }
+  for (const view of ["calendar", "assistant", "inbox"] as const) {
+    assert.equal(scrollsWithPage(view, true), false);
+    assert.equal(scrollsWithPage(view, false), false);
   }
 });

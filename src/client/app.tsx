@@ -7,7 +7,7 @@ import { useRouter } from "./hooks/use-router";
 import { useIsPhone } from "./hooks/use-is-phone";
 import { useNextUp } from "./hooks/use-next-up";
 import { VisitBubble } from "./components/visit-bubble";
-import { backFor, hasPageHead, screenFor, shouldResetScroll } from "@/lib/phone-nav";
+import { backFor, hasPageHead, screenFor, scrollsWithPage, shouldResetScroll } from "@/lib/phone-nav";
 import { forgetChats } from "@/lib/chat-cache";
 import { Sidebar } from "./components/sidebar";
 import { Dashboard } from "./components/dashboard";
@@ -131,8 +131,26 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
     return () => document.documentElement.classList.remove("app-locked");
   }, []);
 
+  // Phones: most screens scroll as a normal page, so iPhone Safari shows them behind its bar and the status bar.
+  const pageScrolls = scrollsWithPage(view, isPhone) && !isAgent;
+  useEffect(() => {
+    if (!pageScrolls) return;
+    document.documentElement.classList.add("page-scrolls");
+    return () => {
+      document.documentElement.classList.remove("page-scrolls");
+      // The next screen is locked in place. It must not start slid up.
+      window.scrollTo(0, 0);
+    };
+  }, [pageScrolls]);
+  // Each screen starts at its top.
+  useEffect(() => {
+    if (pageScrolls) window.scrollTo(0, 0);
+  }, [pageScrolls, view, id]);
+
   // A phone keyboard can leave the page slid up, with the top under the status bar. Put it back.
   useEffect(() => {
+    // A page that scrolls on its own is allowed to be anywhere.
+    if (pageScrolls) return;
     const settle = () => {
       const el = document.activeElement as HTMLElement | null;
       if (shouldResetScroll(window.scrollY, el?.tagName, el?.isContentEditable)) window.scrollTo(0, 0);
@@ -148,7 +166,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
       window.removeEventListener("scroll", settle);
       vv?.removeEventListener("resize", settle);
     };
-  }, []);
+  }, [pageScrolls]);
 
   const renderMain = () => {
     if (view === "appointments" && id && appState.selectedAppointment) return <AppointmentDetail />;
@@ -172,10 +190,10 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <AppContext.Provider value={appState}>
-      <div className={`fixed inset-x-0 bottom-[calc(var(--bleed,0rem)*-1)] top-[calc(var(--bleed,0rem)*-1)] flex flex-col overflow-hidden md:pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible`}>
+      <div className={`${pageScrolls ? "relative min-h-dvh" : "fixed inset-x-0 bottom-[calc(var(--bleed,0rem)*-1)] top-[calc(var(--bleed,0rem)*-1)] overflow-hidden"} flex flex-col md:pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:flex-row print:static print:block print:h-auto print:overflow-visible`}>
         <Sidebar currentView={view} onLogout={onLogout} />
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col print:block">
-        <main className={`min-h-0 min-w-0 flex-1 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"} ${edgeToEdge || ownEdges ? "" : "pb-[calc(env(safe-area-inset-bottom)+5.25rem+var(--tolly-bar,0rem)+var(--bleed,0rem))]"} ${ownEdges ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+var(--bleed,0rem))]" : back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} ${ownEdges ? "" : "pt-[calc(max(env(safe-area-inset-top),0.5rem)+var(--bleed,0rem))]"} md:pb-0 md:pt-0 md:[--page-top:0px] print:overflow-visible print:p-0`}>
+        <div className={`relative flex min-w-0 flex-1 flex-col print:block ${pageScrolls ? "" : "min-h-0"}`}>
+        <main className={`min-w-0 flex-1 ${pageScrolls ? "" : `min-h-0 overscroll-contain ${view === "assistant" ? "overflow-hidden" : "overflow-auto"}`} ${edgeToEdge || ownEdges ? "" : "pb-[calc(env(safe-area-inset-bottom)+5.25rem+var(--tolly-bar,0rem)+var(--bleed,0rem))]"} ${ownEdges ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+var(--bleed,0rem))]" : back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} ${ownEdges ? "" : "pt-[calc(max(env(safe-area-inset-top),0.5rem)+var(--bleed,0rem))]"} md:pb-0 md:pt-0 md:[--page-top:0px] print:overflow-visible print:p-0`}>
           {appState.loading ? (
             <PageSkeleton view={view} hasId={id !== null && id !== undefined} />
           ) : (
@@ -188,7 +206,7 @@ function Shell({ onLogout }: { onLogout?: () => void }) {
         {/* The page blurs more and more as it scrolls up under its title and the status bar. */}
         {hasPageHead(view) && (
           <div
-            className={`blur-top top-[var(--bleed,0rem)]! z-[15] before:absolute before:inset-x-0 before:bottom-full before:h-[var(--bleed,0rem)] before:bg-background/80 before:backdrop-blur-[18px] before:content-[''] print:hidden ${back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} md:[--page-top:0px]`}
+            className={`blur-top top-[var(--bleed,0rem)]! z-[15] ${pageScrolls ? "fixed!" : ""} before:absolute before:inset-x-0 before:bottom-full before:h-[var(--bleed,0rem)] before:bg-background/80 before:backdrop-blur-[18px] before:content-[''] print:hidden ${back ? "[--page-top:calc(max(env(safe-area-inset-top),0.5rem)+2.5rem)]" : "[--page-top:max(env(safe-area-inset-top),0.5rem)]"} md:[--page-top:0px]`}
             aria-hidden="true"
           ><i /><i /><i /><i /></div>
         )}
