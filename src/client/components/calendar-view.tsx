@@ -476,7 +476,7 @@ export function CalendarView() {
     const rect = box.getBoundingClientRect();
     const y = lastPointer.current.y;
     const bottom = Math.min(rect.bottom, window.innerHeight - (d.touch ? 96 : 0)) - 48;
-    return y > bottom ? 10 : y < rect.top + 80 ? -10 : 0;
+    return y > bottom ? 10 : y < rect.top + 80 + (showBlockForm ? 0 : headHeight) ? -10 : 0;
   };
 
   const failed = (err: unknown) => setError(err instanceof Error ? err.message : "That did not work. Try again.");
@@ -690,9 +690,8 @@ export function CalendarView() {
     );
   };
 
-  // The list starts behind the header, so bookings blur as they scroll under it.
-  // The time grid does not: it starts at the bottom edge of the header, so its lines
-  // and its hour labels never show through the days above them.
+  // The list and the time grid start behind the header, so bookings blur as they scroll under it.
+  // The header days sit over the columns, so the lines under the glass line up with them.
   const UNDER_HEAD = showBlockForm ? "" : "-mt-[var(--cal-head)] pt-[var(--cal-head)]";
 
   return (
@@ -997,7 +996,7 @@ export function CalendarView() {
         </div>
       </div>
       ) : (
-      <div ref={scroller} className={cn("isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0} {...swipeDays}>
+      <div ref={scroller} className={cn(UNDER_HEAD, "isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0} {...swipeDays}>
         {/* Hour labels. Each one sits on its line. */}
         <div className={cn("sticky left-0 z-40 h-max min-h-full w-14 flex-shrink-0 bg-card/95 backdrop-blur-sm md:bg-card md:backdrop-blur-none", UNDER_BARS)}>
           {showHead && <div className={cn("glass-row sticky top-0 z-10 md:bg-background", manyDays ? "h-14" : "h-9", stripIsHead && "hidden md:block")} />}
