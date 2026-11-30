@@ -207,7 +207,10 @@ export function CalendarView() {
   const step = viewStep(calendarView);
   // The days slide in from the side they came from. A change of view does not slide.
   const bodySlide = useSlide(days[0] ?? calendarDate, calendarView, () => drag.current?.active === true);
-  const headSlide = useSlide(monthShown ?? weekOf(calendarDate)[0] ?? calendarDate, monthShown === null ? "week" : "month");
+  // Phones, 3 days and week: the strip in the header shows the same days as the columns under it.
+  const stripIsHead = manyDays && monthShown === null;
+  const stripDays = stripIsHead ? days : weekOf(calendarDate);
+  const headSlide = useSlide(monthShown ?? stripDays[0] ?? calendarDate, monthShown !== null ? "month" : stripIsHead ? calendarView : "week");
   /** Touch handlers that turn a sideways swipe into a step forward (1) or back (-1). */
   const swipeOn = (turn: (way: 1 | -1) => void) => ({
     onTouchStart: (e: TouchEvent) => {
@@ -473,7 +476,7 @@ export function CalendarView() {
     const rect = box.getBoundingClientRect();
     const y = lastPointer.current.y;
     const bottom = Math.min(rect.bottom, window.innerHeight - (d.touch ? 96 : 0)) - 48;
-    return y > bottom ? 10 : y < rect.top + 80 + (showBlockForm ? 0 : headHeight) ? -10 : 0;
+    return y > bottom ? 10 : y < rect.top + 80 ? -10 : 0;
   };
 
   const failed = (err: unknown) => setError(err instanceof Error ? err.message : "That did not work. Try again.");
@@ -656,13 +659,13 @@ export function CalendarView() {
   const longDate = dateObj.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
   const shownLabel = calendarView === "day" ? longDate : rangeLabel(days);
   const stepName = calendarView === "day" ? "day" : calendarView === "3day" ? "3 days" : "week";
-  // Phones, week view: the week strip sits right above the day columns and names them.
-  const stripIsHead = calendarView === "week" && monthShown === null;
   const monthOf = (date: string) => {
     const d = parseDate(date);
     const sameYear = d.getFullYear() === parseDate(todayStr).getFullYear();
     return d.toLocaleDateString("en-US", sameYear ? { month: "long" } : { month: "long", year: "numeric" });
   };
+
+  const stripCols = { gridTemplateColumns: `repeat(${stripDays.length}, minmax(0, 1fr))` };
 
   const dayButton = (date: string, faded = false) => {
     const selected = date === calendarDate;
@@ -687,7 +690,9 @@ export function CalendarView() {
     );
   };
 
-  // The grid starts behind the header, so bookings blur as they scroll under it.
+  // The list starts behind the header, so bookings blur as they scroll under it.
+  // The time grid does not: it starts at the bottom edge of the header, so its lines
+  // and its hour labels never show through the days above them.
   const UNDER_HEAD = showBlockForm ? "" : "-mt-[var(--cal-head)] pt-[var(--cal-head)]";
 
   return (
@@ -778,13 +783,23 @@ export function CalendarView() {
         </div>
 
         <div id="calendar-month" className={cn("overflow-x-clip pb-1.5", stripIsHead ? "pl-14" : "px-2")}>
-          <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground" aria-hidden="true">
-            {DAY_LETTERS.map((letter, index) => <span key={index} className="py-1">{letter}</span>)}
-          </div>
+          {!stripIsHead && (
+            <div className="grid grid-cols-7 text-center text-xs font-medium text-muted-foreground" aria-hidden="true">
+              {DAY_LETTERS.map((letter, index) => <span key={index} className="py-1">{letter}</span>)}
+            </div>
+          )}
           <div ref={headSlide}>
             {monthShown === null ? (
-              <div className="grid grid-cols-7" {...swipeOn((way) => shiftDay(way * 7))}>
-                {weekOf(calendarDate).map((date) => dayButton(date))}
+              // One box for each day shown, so each day sits over its own column.
+              <div {...swipeOn((way) => shiftDay(way * step))}>
+                {stripIsHead && (
+                  <div className="grid text-center text-xs font-medium text-muted-foreground" style={stripCols} aria-hidden="true">
+                    {stripDays.map((date) => <span key={date} className={cn("py-1", date === todayStr && "text-primary")}>{DAY_LETTERS[parseDate(date).getDay()]}</span>)}
+                  </div>
+                )}
+                <div className="grid" style={stripCols}>
+                  {stripDays.map((date) => dayButton(date))}
+                </div>
               </div>
             ) : (
               <div {...swipeOn((way) => setMonthShown(shiftMonth(monthShown, way)))}>
@@ -982,7 +997,7 @@ export function CalendarView() {
         </div>
       </div>
       ) : (
-      <div ref={scroller} className={cn(UNDER_HEAD, "isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0} {...swipeDays}>
+      <div ref={scroller} className={cn("isolate flex min-h-0 min-w-0 flex-1 overflow-auto md:min-h-80 md:rounded-[1.25rem] md:border md:border-hairline md:bg-card md:shadow-soft")} role="region" aria-label="Schedule" tabIndex={0} {...swipeDays}>
         {/* Hour labels. Each one sits on its line. */}
         <div className={cn("sticky left-0 z-40 h-max min-h-full w-14 flex-shrink-0 bg-card/95 backdrop-blur-sm md:bg-card md:backdrop-blur-none", UNDER_BARS)}>
           {showHead && <div className={cn("glass-row sticky top-0 z-10 md:bg-background", manyDays ? "h-14" : "h-9", stripIsHead && "hidden md:block")} />}
