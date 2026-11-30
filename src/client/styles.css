@@ -401,6 +401,49 @@
   }
 }
 
+/* A row of a form sheet: the name on the left, its control on the right in a soft pill.
+   Used on the booking page, so every fact and every choice lines up in two columns. */
+@utility field-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  & > :first-child {
+    width: 4.5rem;
+    flex-shrink: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  & > :last-child {
+    min-width: 0;
+    flex: 1;
+  }
+}
+
+/* The soft pill a control sits in: no border, a quiet fill, and room for a thumb. */
+@utility field-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 0.875rem;
+  background-color: var(--muted);
+  padding: 0 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  color: var(--foreground);
+}
+
+/* The app's name as a logo: Britney Bold. Used on Home and in the side menu only. */
+@utility font-logo {
+  font-family: "Britney", "Allo", system-ui, sans-serif;
+  font-weight: 700;
+  font-variation-settings: normal;
+  letter-spacing: 0;
+}
+
 /* A blur that grows toward the top of the screen: the Tolly chat under its floating title.
    Four sheets of blur lie on each other. Each one is cut off lower down than the next,
    so the page is sharp at the bottom edge and fully blurred behind the status bar.
